@@ -1,0 +1,2270 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Hidromec ERP — Facturación</title>
+<link rel="stylesheet" href="erp-layout.css">
+<link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@300;400;500;600&family=DM+Mono:wght@400;500&display=swap" rel="stylesheet">
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="https://cdn.jsdelivr.net/npm/jspdf@2.5.1/dist/jspdf.umd.min.js"></script>
+<script src="erp-utils.js"></script>
+<script src="erp-sidebar.js"></script>
+<script src="empresas.api.js"></script>
+<script src="clientes.api.js"></script>
+<script src="facturas.api.js"></script>
+<script src="remitos.api.js"></script>
+<style>
+  /* TABS */
+  /* FILTROS */
+  /* BOTONES */
+  /* PANEL */
+  /* TABLE */
+  tr:hover /* ESTADOS */
+  .estado.cobrada        {background:rgba(34,211,160,0.15);color:#22d3a0;}
+  .estado.cobrada_parcial{background:rgba(79,142,247,0.15);color:#4f8ef7;}
+  .estado.pendiente      {background:rgba(251,191,36,0.15);color:#fbbf24;}
+  .estado.vencida        {background:rgba(241,98,98,0.15);color:#f16262;}
+  .estado.anulada        {background:rgba(90,98,120,0.15);color:#5a6278;text-decoration:line-through;}
+  .estado.borrador       {background:rgba(167,139,250,0.15);color:#a78bfa;}
+  .estado.enviado        {background:rgba(251,191,36,0.15);color:#fbbf24;}
+  .estado.aprobado       {background:rgba(34,211,160,0.15);color:#22d3a0;}
+  .estado.rechazado      {background:rgba(241,98,98,0.15);color:#f16262;}
+  .estado.facturado      {background:rgba(34,211,160,0.15);color:#22d3a0;}
+  /* NC — púrpura, nunca rojo */
+  .estado.NC             {background:rgba(167,139,250,0.15);color:#a78bfa;}
+  .estado.nc             {background:rgba(167,139,250,0.15);color:#a78bfa;}
+
+  /* MODAL */
+  /* UPLOAD ZONE */
+  @media(max-width:768px){.main{margin-left:0;padding:16px;}}
+</style>
+</head>
+<body>
+
+<div id="overlay" class="overlay" onclick="ERP.closeSidebar()"></div>
+<div id="sidebar-root"></div>
+
+<main class="main">
+  <div class="page-header">
+    <h2>Facturación</h2>
+    <div style="display:flex;gap:8px">
+      <button class="btn btn-ghost" onclick="abrirImport()">↑ Importar AFIP</button>
+      <button class="btn btn-ghost" id="btn-cobro-multiple" onclick="abrirCobroMultiple()" style="display:none">💰 Cobrar seleccionadas</button>
+      <button class="btn btn-primary" id="btn-nuevo" onclick="abrirNuevo()">+ Nueva factura</button>
+    </div>
+  </div>
+
+  <div class="tabs">
+    <button class="tab active" onclick="cambiarTab('facturas',this)">Facturas</button>
+    <button class="tab" onclick="cambiarTab('cobros',this)">Cobros</button>
+    <button class="tab" onclick="cambiarTab('cuenta-corriente',this)">Cuenta corriente</button>
+  </div>
+
+  <!-- FILTROS FACTURAS -->
+  <div id="filtros-facturas" class="filtros">
+    <select id="f-empresa" onchange="cargarFacturas()">
+      <option value="">Todas las empresas</option>
+      <option value="a1000000-0000-0000-0000-000000000001">Hidromec</option>
+      <option value="a2000000-0000-0000-0000-000000000002">Placemem</option>
+    </select>
+    <select id="f-estado" onchange="cargarFacturas()">
+      <option value="">Todos los estados</option>
+      <option value="pendiente">Pendiente</option>
+      <option value="cobrada_parcial">Cobrada parcial</option>
+      <option value="cobrada">Cobrada</option>
+      <option value="vencida">Vencida</option>
+      <option value="anulada">Anulada</option>
+    </select>
+    <select id="f-tipo" onchange="cargarFacturas()">
+      <option value="">Todos los tipos</option>
+      <option value="A">Factura A</option>
+      <option value="B">Factura B</option>
+      <option value="FCE">FCE</option>
+      <option value="NC">Nota de crédito</option>
+      <option value="ND">Nota de débito</option>
+    </select>
+    <input type="month" id="f-mes" onchange="cargarFacturas()">
+    <input type="text" id="f-buscar" placeholder="Buscar cliente o número..." oninput="cargarFacturas()">
+  </div>
+
+  <!-- FILTROS REMITOS -->
+  <div id="filtros-remitos" class="filtros" style="display:none">
+    <select id="r-empresa" onchange="cargarRemitos()">
+      <option value="">Todas las empresas</option>
+      <option value="a1000000-0000-0000-0000-000000000001">Hidromec</option>
+      <option value="a2000000-0000-0000-0000-000000000002">Placemem</option>
+    </select>
+    <select id="r-estado" onchange="cargarRemitos()">
+      <option value="">Todos los estados</option>
+      <option value="pendiente">Pendiente</option>
+      <option value="facturado">Facturado</option>
+    </select>
+  </div>
+
+  <!-- FILTROS COBROS -->
+  <div id="filtros-cobros" class="filtros" style="display:none">
+    <select id="c-empresa" onchange="cargarCobros()">
+      <option value="">Todas las empresas</option>
+      <option value="a1000000-0000-0000-0000-000000000001">Hidromec</option>
+      <option value="a2000000-0000-0000-0000-000000000002">Placemem</option>
+    </select>
+    <input type="month" id="c-mes" onchange="cargarCobros()">
+  </div>
+
+  <div id="filtros-cc" class="filtros" style="display:none">
+    <select id="cc-empresa" onchange="cargarClientesCC()">
+      <option value="">— Elegir empresa —</option>
+      <option value="a1000000-0000-0000-0000-000000000001">Hidromec</option>
+      <option value="a2000000-0000-0000-0000-000000000002">Placemem</option>
+    </select>
+    <select id="cc-cliente" onchange="cargarCuentaCorriente()">
+      <option value="">— Elegir cliente —</option>
+    </select>
+    <label style="font-size:12px;color:var(--muted);display:flex;align-items:center;gap:6px">Desde
+      <input type="date" id="cc-fecha-desde" onchange="cargarCuentaCorriente()">
+    </label>
+    <label style="font-size:12px;color:var(--muted);display:flex;align-items:center;gap:6px">Hasta
+      <input type="date" id="cc-fecha-hasta" onchange="cargarCuentaCorriente()">
+    </label>
+    <button class="btn btn-ghost btn-sm" onclick="document.getElementById('cc-fecha-desde').value='';document.getElementById('cc-fecha-hasta').value='';cargarCuentaCorriente()">Limpiar fechas</button>
+  </div>
+
+  <!-- CONTENIDO -->
+  <div class="panel">
+    <div id="contenido"><div class="spinner-wrap"><div class="spinner"></div>Cargando...</div></div>
+  </div>
+</main>
+
+<!-- MODAL NUEVA FACTURA -->
+<div class="modal-overlay" id="modal-factura">
+  <div class="modal">
+    <h3 id="modal-titulo">Nueva factura</h3>
+    <div class="form-row">
+      <div class="form-group">
+        <label>Empresa</label>
+        <select id="nf-empresa" onchange="cargarClientesPorEmpresa().then(()=>cargarRemitosParaFactura())">
+          <option value="a1000000-0000-0000-0000-000000000001">Hidromec</option>
+          <option value="a2000000-0000-0000-0000-000000000002">Placemem</option>
+        </select>
+      </div>
+      <div class="form-group">
+        <label>Tipo</label>
+        <select id="nf-tipo" onchange="toggleFacturaOrigen()">
+          <option value="A">Factura A</option>
+          <option value="B">Factura B</option>
+          <option value="FCE">FCE</option>
+          <option value="NC">Nota de crédito</option>
+          <option value="ND">Nota de débito</option>
+        </select>
+      </div>
+    </div>
+    <!-- Factura de origen — solo visible para NC / ND -->
+    <div class="form-row full" id="grupo-fc-origen" style="display:none">
+      <div class="form-group">
+        <label>Factura de origen <span style="color:var(--red)">*</span> <span style="color:var(--muted);font-weight:400;text-transform:none;font-size:11px">(la FC/FCE que esta NC cancela — buscá por N° o cliente si no la ves de una)</span></label>
+        <input type="text" id="nf-fc-origen-buscar" placeholder="Buscar por número o cliente..." oninput="filtrarFacturasOrigen()" style="margin-bottom:6px">
+        <select id="nf-fc-origen">
+          <option value="">— Seleccionar factura —</option>
+        </select>
+        <div id="nf-fc-origen-info" style="display:none;margin-top:6px;padding:8px 12px;background:rgba(239,68,68,0.08);border:1px solid rgba(239,68,68,0.2);border-radius:8px;font-size:12px;color:var(--muted)"></div>
+      </div>
+    </div>
+    <div class="form-row">
+      <div class="form-group">
+        <label>Cliente</label>
+        <select id="nf-cliente"></select>
+      </div>
+      <div class="form-group">
+        <label>Número de factura</label>
+        <input type="text" id="nf-numero" placeholder="00002-00000001">
+      </div>
+    </div>
+    <div class="form-row">
+      <div class="form-group">
+        <label>Fecha emisión</label>
+        <input type="date" id="nf-fecha-emision">
+      </div>
+      <div class="form-group">
+        <label>Fecha cobro estimada</label>
+        <input type="date" id="nf-fecha-cobro">
+      </div>
+    </div>
+    <div class="form-row">
+      <div class="form-group">
+        <label>Moneda</label>
+        <select id="nf-moneda" onchange="toggleTipoCambio()">
+          <option value="ARS">Pesos (ARS)</option>
+          <option value="USD">Dólares (USD)</option>
+        </select>
+      </div>
+      <div class="form-group" id="grupo-tipo-cambio" style="display:none">
+        <label>Tipo de cambio <span style="color:var(--red)">*</span> <span style="color:var(--muted);font-weight:400;text-transform:none;font-size:11px">($ por USD 1, al momento de la factura)</span></label>
+        <input type="number" id="nf-tipo-cambio" step="any" placeholder="ej: 1250.50" oninput="calcularTotal()">
+      </div>
+    </div>
+    <div class="form-row">
+      <div class="form-group">
+        <label>Monto neto</label>
+        <input type="number" id="nf-neto" placeholder="0.00" oninput="calcularTotal()">
+      </div>
+      <div class="form-group">
+        <label>IVA</label>
+        <input type="number" id="nf-iva" placeholder="0.00" oninput="calcularTotal()">
+      </div>
+    </div>
+    <div class="form-row">
+      <div class="form-group">
+        <label>Total</label>
+        <input type="number" id="nf-total" placeholder="0.00" style="font-weight:600;color:var(--green)">
+        <span id="nf-total-ars-info" style="display:none;font-size:11px;color:var(--muted);margin-top:4px"></span>
+      </div>
+      <div class="form-group">
+        <label>Estado</label>
+        <select id="nf-estado">
+          <option value="pendiente">Pendiente</option>
+          <option value="cobrada">Cobrada</option>
+          <option value="anulada">Anulada</option>
+        </select>
+      </div>
+    </div>
+    <div class="form-row full">
+      <div class="form-group">
+        <label>Remitos asociados</label>
+        <div id="nf-remitos-lista" style="display:flex;flex-wrap:wrap;gap:6px;min-height:32px;padding:8px;background:var(--bg3);border:1px solid var(--border);border-radius:8px;margin-bottom:6px"></div>
+        <!-- Panel de detalle de ítems y diferencia -->
+        <div id="panel-diferencia" style="display:none;margin:8px 0 10px;padding:12px 14px;background:var(--bg3);border:1px solid var(--border);border-radius:10px">
+          <div style="font-size:11px;font-weight:600;color:var(--muted);text-transform:uppercase;letter-spacing:0.8px;margin-bottom:10px">Chequeo contable — Remitos vs Factura</div>
+          <div id="panel-items-remitos" style="margin-bottom:12px;max-height:240px;overflow-y:auto"></div>
+          <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px;padding-top:10px;border-top:1px solid var(--border)">
+            <div style="text-align:center">
+              <div style="font-size:10px;color:var(--muted);margin-bottom:4px;text-transform:uppercase;letter-spacing:0.7px">Remitos + IVA</div>
+              <div id="dif-remitos" style="font-family:'JetBrains Mono',monospace;font-size:13px;font-weight:600;color:var(--orange)">$0</div>
+            </div>
+            <div style="text-align:center">
+              <div style="font-size:10px;color:var(--muted);margin-bottom:4px;text-transform:uppercase;letter-spacing:0.7px">Facturado</div>
+              <div id="dif-factura" style="font-family:'JetBrains Mono',monospace;font-size:13px;font-weight:600;color:var(--green)">$0</div>
+            </div>
+            <div style="text-align:center">
+              <div style="font-size:10px;color:var(--muted);margin-bottom:4px;text-transform:uppercase;letter-spacing:0.7px">Diferencia</div>
+              <div id="dif-valor" style="font-family:'JetBrains Mono',monospace;font-size:13px;font-weight:600">$0</div>
+            </div>
+          </div>
+        </div>
+        <div style="display:flex;gap:8px">
+          <select id="nf-remito-sel" style="flex:1;padding:8px;background:var(--bg3);border:1px solid var(--border);border-radius:8px;color:var(--text);font-size:13px;font-family:'DM Sans',sans-serif;outline:none">
+            <option value="">Seleccionar remito...</option>
+          </select>
+          <button type="button" class="btn btn-ghost btn-sm" onclick="cargarRemitosParaFactura()" title="Actualizar lista">🔄</button>
+          <button type="button" class="btn btn-ghost btn-sm" onclick="agregarRemitoAFactura()">+ Agregar</button>
+        </div>
+      </div>
+    </div>
+    <div class="form-row full">
+      <div class="form-group">
+        <label>Observaciones</label>
+        <textarea id="nf-obs" placeholder="Opcional..."></textarea>
+      </div>
+    </div>
+    <div class="modal-footer">
+      <button class="btn btn-ghost" onclick="cerrarModal('modal-factura')">Cancelar</button>
+      <button class="btn btn-primary" onclick="guardarFactura()">Guardar factura</button>
+    </div>
+  </div>
+</div>
+
+<!-- MODAL COBRO MÚLTIPLE -->
+<div class="modal-overlay" id="modal-cobro-multiple">
+  <div class="modal" style="max-width:680px">
+    <h3>💰 Registrar cobro de múltiples facturas</h3>
+    <div id="cm-lista" style="max-height:200px;overflow-y:auto;margin-bottom:16px;background:var(--bg3);border:1px solid var(--border);border-radius:8px"></div>
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:16px;padding:10px 14px;background:rgba(16,185,129,0.08);border:1px solid rgba(16,185,129,0.2);border-radius:8px">
+      <span style="font-size:13px;font-weight:500">Total seleccionado:</span>
+      <span id="cm-total" style="font-size:16px;font-weight:600;font-family:'DM Mono',monospace;color:var(--green)">$0</span>
+    </div>
+    <div class="form-row">
+      <div class="form-group">
+        <label>Fecha de cobro</label>
+        <input type="date" id="cm-fecha">
+      </div>
+      <div class="form-group">
+        <label>Método de pago</label>
+        <select id="cm-metodo">
+          <option value="transferencia">Transferencia</option>
+          <option value="cheque">Cheque</option>
+          <option value="echeq">E-Cheq</option>
+          <option value="efectivo">Efectivo</option>
+          <option value="otro">Otro</option>
+        </select>
+      </div>
+    </div>
+    <div class="form-row">
+      <div class="form-group">
+        <label>N° cheque / referencia (opcional)</label>
+        <input type="text" id="cm-cheque" placeholder="Solo si aplica">
+      </div>
+      <div class="form-group">
+        <label>Período retenciones</label>
+        <input type="month" id="cm-periodo-ret">
+      </div>
+    </div>
+
+    <!-- RETENCIONES MÚLTIPLE -->
+    <div style="background:var(--bg3);border-radius:10px;padding:16px;margin:16px 0">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px">
+        <div style="font-size:12px;font-weight:500;color:var(--muted);text-transform:uppercase;letter-spacing:0.8px">Retenciones recibidas en este cobro</div>
+        <div style="font-size:12px;color:var(--muted)">Base (neto s/IVA): <strong id="cm-ret-base-label" style="color:var(--text);font-family:'DM Mono',monospace">$0</strong></div>
+      </div>
+      <div style="display:grid;grid-template-columns:1.4fr 0.8fr 1.2fr;gap:6px;margin-bottom:4px">
+        <div style="font-size:10px;color:var(--muted);text-transform:uppercase;letter-spacing:0.6px">Tipo</div>
+        <div style="font-size:10px;color:var(--muted);text-transform:uppercase;letter-spacing:0.6px">% (manual)</div>
+        <div style="font-size:10px;color:var(--muted);text-transform:uppercase;letter-spacing:0.6px">Monto $</div>
+      </div>
+      <div style="display:grid;grid-template-columns:1.4fr 0.8fr 1.2fr;gap:6px;margin-bottom:6px;align-items:center">
+        <div style="font-size:13px;color:var(--muted)">Ret. IVA</div>
+        <input type="number" id="cm-pct-iva" placeholder="0.00" step="0.01" min="0" max="100" oninput="cmPctAMonto('iva')" style="padding:7px 10px;background:var(--bg2);border:1px solid var(--border);border-radius:7px;color:var(--text);font-size:13px;font-family:'DM Sans',sans-serif;outline:none">
+        <input type="number" id="cm-ret-iva" placeholder="0.00" oninput="cmCalcNeto()" style="padding:7px 10px;background:var(--bg2);border:1px solid var(--border);border-radius:7px;color:var(--text);font-size:13px;font-family:'DM Sans',sans-serif;outline:none">
+      </div>
+      <div style="display:grid;grid-template-columns:1.4fr 0.8fr 1.2fr;gap:6px;margin-bottom:6px;align-items:center">
+        <div style="font-size:13px;color:var(--muted)">Ret. Ganancias</div>
+        <input type="number" id="cm-pct-ganancias" placeholder="0.00" step="0.01" min="0" max="100" oninput="cmPctAMonto('ganancias')" style="padding:7px 10px;background:var(--bg2);border:1px solid var(--border);border-radius:7px;color:var(--text);font-size:13px;font-family:'DM Sans',sans-serif;outline:none">
+        <input type="number" id="cm-ret-ganancias" placeholder="0.00" oninput="cmCalcNeto()" style="padding:7px 10px;background:var(--bg2);border:1px solid var(--border);border-radius:7px;color:var(--text);font-size:13px;font-family:'DM Sans',sans-serif;outline:none">
+      </div>
+      <div style="display:grid;grid-template-columns:1.4fr 0.8fr 1.2fr;gap:6px;margin-bottom:6px;align-items:center">
+        <div style="font-size:13px;color:var(--muted)">Ret. IIBB</div>
+        <input type="number" id="cm-pct-iibb" placeholder="0.00" step="0.01" min="0" max="100" oninput="cmPctAMonto('iibb')" style="padding:7px 10px;background:var(--bg2);border:1px solid var(--border);border-radius:7px;color:var(--text);font-size:13px;font-family:'DM Sans',sans-serif;outline:none">
+        <input type="number" id="cm-ret-iibb" placeholder="0.00" oninput="cmCalcNeto()" style="padding:7px 10px;background:var(--bg2);border:1px solid var(--border);border-radius:7px;color:var(--text);font-size:13px;font-family:'DM Sans',sans-serif;outline:none">
+      </div>
+      <div style="display:grid;grid-template-columns:1.4fr 0.8fr 1.2fr;gap:6px;margin-bottom:6px;align-items:center">
+        <div style="font-size:13px;color:var(--muted)">Ret. SUSS</div>
+        <input type="number" id="cm-pct-suss" placeholder="0.00" step="0.01" min="0" max="100" oninput="cmPctAMonto('suss')" style="padding:7px 10px;background:var(--bg2);border:1px solid var(--border);border-radius:7px;color:var(--text);font-size:13px;font-family:'DM Sans',sans-serif;outline:none">
+        <input type="number" id="cm-ret-suss" placeholder="0.00" oninput="cmCalcNeto()" style="padding:7px 10px;background:var(--bg2);border:1px solid var(--border);border-radius:7px;color:var(--text);font-size:13px;font-family:'DM Sans',sans-serif;outline:none">
+      </div>
+      <div style="display:grid;grid-template-columns:1.4fr 0.8fr 1.2fr;gap:6px;margin-bottom:6px;align-items:center">
+        <div style="font-size:13px;color:var(--muted)">Tasa Municipal</div>
+        <input type="number" id="cm-pct-municipal" placeholder="0.00" step="0.01" min="0" max="100" oninput="cmPctAMonto('municipal')" style="padding:7px 10px;background:var(--bg2);border:1px solid var(--border);border-radius:7px;color:var(--text);font-size:13px;font-family:'DM Sans',sans-serif;outline:none">
+        <input type="number" id="cm-ret-municipal" placeholder="0.00" oninput="cmCalcNeto()" style="padding:7px 10px;background:var(--bg2);border:1px solid var(--border);border-radius:7px;color:var(--text);font-size:13px;font-family:'DM Sans',sans-serif;outline:none">
+      </div>
+      <div style="display:grid;grid-template-columns:1.4fr 0.8fr 1.2fr;gap:6px;margin-bottom:6px;align-items:center">
+        <div style="font-size:13px;color:var(--muted)">Otras</div>
+        <input type="number" id="cm-pct-otras" placeholder="0.00" step="0.01" oninput="cmPctAMonto('otras')" style="padding:7px 10px;background:var(--bg2);border:1px solid var(--border);border-radius:7px;color:var(--text);font-size:13px;font-family:'DM Sans',sans-serif;outline:none">
+        <input type="number" id="cm-ret-otras" placeholder="0.00" oninput="cmCalcNeto()" style="padding:7px 10px;background:var(--bg2);border:1px solid var(--border);border-radius:7px;color:var(--text);font-size:13px;font-family:'DM Sans',sans-serif;outline:none">
+      </div>
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-top:12px;padding-top:12px;border-top:1px solid var(--border)">
+        <div style="font-size:12px;color:var(--muted)">Total retenciones: <strong id="cm-total-ret" style="color:var(--orange)">$0</strong></div>
+        <div style="font-size:13px">Neto a percibir: <strong id="cm-neto-cobro" style="color:var(--green);font-family:'DM Mono',monospace">$0</strong></div>
+      </div>
+    </div>
+
+    <div class="form-row">
+      <div class="form-group">
+        <label>Monto cobrado (neto)</label>
+        <input type="number" id="cm-monto-neto" placeholder="0.00" style="color:var(--green)">
+      </div>
+      <div class="form-group">
+        <label>Observaciones</label>
+        <input type="text" id="cm-obs" placeholder="Opcional...">
+      </div>
+    </div>
+    <div class="modal-footer">
+      <button class="btn btn-ghost" onclick="cerrarModal('modal-cobro-multiple')">Cancelar</button>
+      <button class="btn btn-success" onclick="confirmarCobroMultiple()">✓ Confirmar cobro agrupado</button>
+    </div>
+  </div>
+</div>
+
+<!-- MODAL COBRO CON RETENCIONES -->
+<div class="modal-overlay" id="modal-cobro">
+  <div class="modal" style="max-width:620px">
+    <h3>Registrar cobro</h3>
+    <p id="cobro-factura-info" style="font-size:13px;color:var(--muted);margin-bottom:20px"></p>
+
+    <div class="form-row">
+      <div class="form-group">
+        <label>Fecha de cobro</label>
+        <input type="date" id="nc-fecha">
+      </div>
+      <div class="form-group">
+        <label>Monto total factura</label>
+        <input type="number" id="nc-total-factura" readonly style="color:var(--muted)">
+      </div>
+    </div>
+    <div class="form-row">
+      <div class="form-group">
+        <label>Método de pago</label>
+        <select id="nc-metodo">
+          <option value="transferencia">Transferencia</option>
+          <option value="cheque">Cheque</option>
+          <option value="efectivo">Efectivo</option>
+          <option value="otro">Otro</option>
+        </select>
+      </div>
+      <div class="form-group">
+        <label>N° cheque (opcional)</label>
+        <input type="text" id="nc-cheque" placeholder="Solo si es cheque">
+      </div>
+    </div>
+
+    <!-- RETENCIONES -->
+    <div style="background:var(--bg3);border-radius:10px;padding:16px;margin:16px 0">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px">
+        <div style="font-size:12px;font-weight:500;color:var(--muted);text-transform:uppercase;letter-spacing:0.8px">
+          Retenciones recibidas en este pago
+        </div>
+        <div style="font-size:12px;color:var(--muted)">
+          Base (neto s/IVA): <strong id="ret-base-label" style="color:var(--text);font-family:'DM Mono',monospace">$0</strong>
+        </div>
+      </div>
+      <!-- Headers -->
+      <div style="display:grid;grid-template-columns:1.4fr 0.8fr 1.2fr;gap:6px;margin-bottom:4px">
+        <div style="font-size:10px;color:var(--muted);text-transform:uppercase;letter-spacing:0.6px">Tipo</div>
+        <div style="font-size:10px;color:var(--muted);text-transform:uppercase;letter-spacing:0.6px">% (manual)</div>
+        <div style="font-size:10px;color:var(--muted);text-transform:uppercase;letter-spacing:0.6px">Monto $</div>
+      </div>
+      <!-- IVA -->
+      <div style="display:grid;grid-template-columns:1.4fr 0.8fr 1.2fr;gap:6px;margin-bottom:6px;align-items:center">
+        <div style="font-size:13px;color:var(--muted)">Ret. IVA</div>
+        <input type="number" id="pct-iva" placeholder="0.00" step="0.01" min="0" max="100" oninput="pctAMonto('iva')" style="padding:7px 10px;background:var(--bg2);border:1px solid var(--border);border-radius:7px;color:var(--text);font-size:13px;font-family:'DM Sans',sans-serif;outline:none">
+        <input type="number" id="ret-iva" placeholder="0.00" oninput="calcularNetoPercibido()" style="padding:7px 10px;background:var(--bg2);border:1px solid var(--border);border-radius:7px;color:var(--text);font-size:13px;font-family:'DM Sans',sans-serif;outline:none">
+      </div>
+      <!-- Ganancias -->
+      <div style="display:grid;grid-template-columns:1.4fr 0.8fr 1.2fr;gap:6px;margin-bottom:6px;align-items:center">
+        <div style="font-size:13px;color:var(--muted)">Ret. Ganancias</div>
+        <input type="number" id="pct-ganancias" placeholder="0.00" step="0.01" min="0" max="100" oninput="pctAMonto('ganancias')" style="padding:7px 10px;background:var(--bg2);border:1px solid var(--border);border-radius:7px;color:var(--text);font-size:13px;font-family:'DM Sans',sans-serif;outline:none">
+        <input type="number" id="ret-ganancias" placeholder="0.00" oninput="calcularNetoPercibido()" style="padding:7px 10px;background:var(--bg2);border:1px solid var(--border);border-radius:7px;color:var(--text);font-size:13px;font-family:'DM Sans',sans-serif;outline:none">
+      </div>
+      <!-- IIBB -->
+      <div style="display:grid;grid-template-columns:1.4fr 0.8fr 1.2fr;gap:6px;margin-bottom:6px;align-items:center">
+        <div style="font-size:13px;color:var(--muted)">Ret. IIBB</div>
+        <input type="number" id="pct-iibb" placeholder="0.00" step="0.01" min="0" max="100" oninput="pctAMonto('iibb')" style="padding:7px 10px;background:var(--bg2);border:1px solid var(--border);border-radius:7px;color:var(--text);font-size:13px;font-family:'DM Sans',sans-serif;outline:none">
+        <input type="number" id="ret-iibb" placeholder="0.00" oninput="calcularNetoPercibido()" style="padding:7px 10px;background:var(--bg2);border:1px solid var(--border);border-radius:7px;color:var(--text);font-size:13px;font-family:'DM Sans',sans-serif;outline:none">
+      </div>
+      <!-- SUSS -->
+      <div style="display:grid;grid-template-columns:1.4fr 0.8fr 1.2fr;gap:6px;margin-bottom:6px;align-items:center">
+        <div style="font-size:13px;color:var(--muted)">Ret. SUSS</div>
+        <input type="number" id="pct-suss" placeholder="0.00" step="0.01" min="0" max="100" oninput="pctAMonto('suss')" style="padding:7px 10px;background:var(--bg2);border:1px solid var(--border);border-radius:7px;color:var(--text);font-size:13px;font-family:'DM Sans',sans-serif;outline:none">
+        <input type="number" id="ret-suss" placeholder="0.00" oninput="calcularNetoPercibido()" style="padding:7px 10px;background:var(--bg2);border:1px solid var(--border);border-radius:7px;color:var(--text);font-size:13px;font-family:'DM Sans',sans-serif;outline:none">
+      </div>
+      <!-- Municipal -->
+      <div style="display:grid;grid-template-columns:1.4fr 0.8fr 1.2fr;gap:6px;margin-bottom:6px;align-items:center">
+        <div style="font-size:13px;color:var(--muted)">Tasa Municipal</div>
+        <input type="number" id="pct-municipal" placeholder="0.00" step="0.01" min="0" max="100" oninput="pctAMonto('municipal')" style="padding:7px 10px;background:var(--bg2);border:1px solid var(--border);border-radius:7px;color:var(--text);font-size:13px;font-family:'DM Sans',sans-serif;outline:none">
+        <input type="number" id="ret-municipal" placeholder="0.00" oninput="calcularNetoPercibido()" style="padding:7px 10px;background:var(--bg2);border:1px solid var(--border);border-radius:7px;color:var(--text);font-size:13px;font-family:'DM Sans',sans-serif;outline:none">
+      </div>
+      <!-- Otras -->
+      <div style="display:grid;grid-template-columns:1.4fr 0.8fr 1.2fr;gap:6px;margin-bottom:6px;align-items:center">
+        <div style="font-size:13px;color:var(--muted)">Otras</div>
+        <input type="number" id="pct-otras" placeholder="0.00" step="0.01" oninput="pctAMonto('otras')" style="padding:7px 10px;background:var(--bg2);border:1px solid var(--border);border-radius:7px;color:var(--text);font-size:13px;font-family:'DM Sans',sans-serif;outline:none">
+        <input type="number" id="ret-otras" placeholder="0.00" oninput="calcularNetoPercibido()" style="padding:7px 10px;background:var(--bg2);border:1px solid var(--border);border-radius:7px;color:var(--text);font-size:13px;font-family:'DM Sans',sans-serif;outline:none">
+      </div>
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-top:12px;padding-top:12px;border-top:1px solid var(--border)">
+        <div style="font-size:12px;color:var(--muted)">
+          Total retenciones: <strong id="total-ret" style="color:var(--orange)">$0</strong>
+        </div>
+        <div style="font-size:13px">
+          Neto a percibir: <strong id="neto-cobro" style="color:var(--green);font-family:'DM Mono',monospace">$0</strong>
+        </div>
+      </div>
+    </div>
+
+    <div class="form-row">
+      <div class="form-group">
+        <label>Monto cobrado (neto)</label>
+        <input type="number" id="nc-monto" placeholder="0.00" style="color:var(--green)">
+      </div>
+      <div class="form-group">
+        <label>Período retenciones</label>
+        <input type="month" id="nc-periodo-ret">
+      </div>
+    </div>
+    <div class="form-row full">
+      <div class="form-group">
+        <label>Observaciones</label>
+        <input type="text" id="nc-obs" placeholder="Opcional...">
+      </div>
+    </div>
+    <div class="modal-footer">
+      <button class="btn btn-ghost" onclick="cerrarModal('modal-cobro')">Cancelar</button>
+      <button class="btn btn-success" onclick="guardarCobro()">Registrar cobro + retenciones</button>
+    </div>
+  </div>
+</div>
+
+<!-- MODAL NUEVO REMITO -->
+<div class="modal-overlay" id="modal-remito">
+  <div class="modal">
+    <h3>Nuevo remito</h3>
+    <div class="form-row">
+      <div class="form-group">
+        <label>Empresa</label>
+        <select id="nr-empresa" onchange="cargarClientesRemito()">
+          <option value="a1000000-0000-0000-0000-000000000001">Hidromec</option>
+          <option value="a2000000-0000-0000-0000-000000000002">Placemem</option>
+        </select>
+      </div>
+      <div class="form-group">
+        <label>Cliente</label>
+        <select id="nr-cliente"></select>
+      </div>
+    </div>
+    <div class="form-row">
+      <div class="form-group">
+        <label>Número remito</label>
+        <input type="text" id="nr-numero" placeholder="R-0001">
+      </div>
+      <div class="form-group">
+        <label>Fecha</label>
+        <input type="date" id="nr-fecha">
+      </div>
+    </div>
+    <div class="form-row full">
+      <div class="form-group">
+        <label>Observaciones</label>
+        <textarea id="nr-obs" placeholder="Descripción del trabajo realizado..."></textarea>
+      </div>
+    </div>
+    <div class="modal-footer">
+      <button class="btn btn-ghost" onclick="cerrarModal('modal-remito')">Cancelar</button>
+      <button class="btn btn-primary" onclick="guardarRemito()">Guardar remito</button>
+    </div>
+  </div>
+</div>
+
+<!-- MODAL IMPORT AFIP -->
+<div class="modal-overlay" id="modal-import">
+  <div class="modal">
+    <h3>Importar comprobantes AFIP</h3>
+    <p style="font-size:13px;color:var(--muted);margin-bottom:20px">Subí el Excel de comprobantes emitidos descargado desde AFIP. Se importan automáticamente.</p>
+    <div class="form-row">
+      <div class="form-group">
+        <label>Empresa</label>
+        <select id="imp-empresa">
+          <option value="a1000000-0000-0000-0000-000000000001">Hidromec</option>
+          <option value="a2000000-0000-0000-0000-000000000002">Placemem</option>
+        </select>
+      </div>
+    </div>
+    <div class="upload-zone" onclick="document.getElementById('imp-file').click()">
+      <svg width="32" height="32" fill="none" stroke="var(--muted)" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M7 16a4 4 0 01-.88-7.903A5 5 0 1115.9 6L16 6a5 5 0 011 9.9M15 13l-3-3m0 0l-3 3m3-3v12"/></svg>
+      <p>Arrastrá o hacé clic para subir</p>
+      <span>Excel (.xlsx) de AFIP — Mis Comprobantes Emitidos</span>
+      <input type="file" id="imp-file" accept=".xlsx" style="display:none" onchange="procesarExcel(this)">
+    </div>
+    <div id="imp-preview" style="margin-top:16px"></div>
+    <div class="modal-footer">
+      <button class="btn btn-ghost" onclick="cerrarModal('modal-import')">Cancelar</button>
+      <button class="btn btn-primary" id="btn-importar" style="display:none" onclick="confirmarImport()">Importar facturas</button>
+    </div>
+  </div>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+<script>
+
+let tabActual='facturas';
+let facturaEditId=null;
+let _facturaOrigenAlAbrir=null;
+let _montoNcAlAbrir=0;
+let cobroFacturaId=null;
+let cobroEmpresaId=null;
+let importRows=[];
+
+// ── Selección múltiple para cobro agrupado ───────────────────
+let _selFacturas = new Map(); // id -> {empresa_id, monto}
+
+function toggleSeleccionFactura(id, empresaId, monto) {
+  if (_selFacturas.has(id)) {
+    _selFacturas.delete(id);
+  } else {
+    _selFacturas.set(id, {empresa_id: empresaId, monto: Number(monto||0)});
+  }
+  const btn = document.getElementById('btn-cobro-multiple');
+  if (btn) btn.style.display = _selFacturas.size > 0 ? '' : 'none';
+}
+
+function abrirCobroMultiple() {
+  if (_selFacturas.size === 0) { toast('Seleccioná al menos una factura.','warn'); return; }
+  const ids = [..._selFacturas.keys()];
+  const total = [..._selFacturas.values()].reduce((s,v) => s+v.monto, 0);
+
+  // Buscar datos de las facturas seleccionadas en el DOM
+  document.getElementById('cm-lista').innerHTML = `
+    <table style="width:100%;border-collapse:collapse">
+      <thead><tr>
+        <th style="padding:8px 12px;font-size:11px;color:var(--muted);text-align:left;border-bottom:1px solid var(--border)">N° Factura</th>
+        <th style="padding:8px 12px;font-size:11px;color:var(--muted);text-align:right;border-bottom:1px solid var(--border)">Monto</th>
+      </tr></thead>
+      <tbody>${ids.map(id => {
+        const d = _selFacturas.get(id);
+        const rowEl = document.getElementById('cb-fac-'+id)?.closest('tr');
+        const nroFac = rowEl?.querySelector('.mono')?.textContent || id.substring(0,8);
+        return `<tr>
+          <td style="padding:6px 12px;font-size:12px">${nroFac}</td>
+          <td style="padding:6px 12px;font-family:'DM Mono',monospace;font-size:12px;text-align:right;color:var(--green)">${fmt(d.monto)}</td>
+        </tr>`;
+      }).join('')}</tbody>
+    </table>`;
+
+  document.getElementById('cm-total').textContent = fmt(total);
+  document.getElementById('cm-fecha').value = hoy();
+  document.getElementById('cm-periodo-ret').value = new Date().toISOString().substring(0,7);
+  document.getElementById('cm-obs').value = '';
+  document.getElementById('cm-cheque').value = '';
+  // Inicializar total bruto para cálculo de retenciones
+  _cmTotalBruto = total;
+  const baseEl = document.getElementById('cm-ret-base-label');
+  const fmtM = v => new Intl.NumberFormat('es-AR',{style:'currency',currency:'ARS',maximumFractionDigits:0}).format(v||0);
+  if (baseEl) baseEl.textContent = fmtM(total / 1.21);
+  // Limpiar campos de retenciones
+  ['iva','ganancias','iibb','suss','municipal','otras'].forEach(t => {
+    const p = document.getElementById('cm-pct-'+t); if(p) p.value='';
+    const r = document.getElementById('cm-ret-'+t); if(r) r.value='';
+  });
+  const elTot=document.getElementById('cm-total-ret'); if(elTot) elTot.textContent='$0';
+  const elNeto=document.getElementById('cm-neto-cobro'); if(elNeto) elNeto.textContent=fmtM(total);
+  const elMonto=document.getElementById('cm-monto-neto'); if(elMonto) elMonto.value=total.toFixed(2);
+  document.getElementById('modal-cobro-multiple').classList.add('show');
+}
+
+// ── Helpers retenciones para cobro múltiple ─────────────────
+let _cmTotalBruto = 0; // se setea al abrir el modal
+
+function cmPctAMonto(tipo) {
+  const base = _cmTotalBruto / 1.21; // base neta sin IVA
+  const pct = parseFloat(document.getElementById('cm-pct-'+tipo)?.value) || 0;
+  const monto = base * pct / 100;
+  const el = document.getElementById('cm-ret-'+tipo);
+  if (el) { el.value = monto > 0 ? monto.toFixed(2) : ''; }
+  cmCalcNeto();
+}
+
+function cmCalcNeto() {
+  const tipos = ['iva','ganancias','iibb','suss','municipal','otras'];
+  const totalRet = tipos.reduce((s,t) => s + (parseFloat(document.getElementById('cm-ret-'+t)?.value)||0), 0);
+  const neto = _cmTotalBruto - totalRet;
+  const fmtM = v => new Intl.NumberFormat('es-AR',{style:'currency',currency:'ARS',maximumFractionDigits:0}).format(v||0);
+  const elTot = document.getElementById('cm-total-ret');
+  const elNeto = document.getElementById('cm-neto-cobro');
+  const elMonto = document.getElementById('cm-monto-neto');
+  if (elTot)   elTot.textContent   = fmtM(totalRet);
+  if (elNeto)  elNeto.textContent  = fmtM(neto);
+  if (elMonto) elMonto.value       = neto > 0 ? neto.toFixed(2) : '';
+}
+
+async function confirmarCobroMultiple() {
+  const fecha  = document.getElementById('cm-fecha').value;
+  const metodo = document.getElementById('cm-metodo').value;
+  const cheque = document.getElementById('cm-cheque').value || null;
+  const obs    = document.getElementById('cm-obs').value || null;
+  const periodo = document.getElementById('cm-periodo-ret').value;
+  if (!fecha) { toast('Ingresá la fecha de cobro.','warn'); return; }
+
+  const ids = [..._selFacturas.keys()];
+  const total = [..._selFacturas.values()].reduce((s,v) => s+v.monto, 0);
+  const empresaId = [..._selFacturas.values()][0]?.empresa_id;
+
+  // Retenciones
+  const tipos = ['iva','ganancias','iibb','suss','municipal','otras'];
+  const retenciones = tipos
+    .map(t => ({ tipo: t, monto: parseFloat(document.getElementById('cm-ret-'+t)?.value)||0 }))
+    .filter(r => r.monto > 0);
+  const totalRet = retenciones.reduce((s,r) => s+r.monto, 0);
+  const montoNeto = parseFloat(document.getElementById('cm-monto-neto')?.value) || (total - totalRet);
+
+  // Generar número de OP de cobro
+  const nroOP = 'OPC-' + String(Date.now()).slice(-6) + '-' + new Date().getFullYear();
+
+  let errores = 0;
+  for (const id of ids) {
+    try {
+      await FacturasAPI.registrarCobro({
+        empresa_id: empresaId,
+        factura_id: id,
+        fecha,
+        monto: _selFacturas.get(id).monto,
+        metodo_pago: metodo,
+        numero_cheque: cheque,
+        observaciones: obs ? obs + ' | OP: ' + nroOP : 'OP: ' + nroOP,
+      });
+      await FacturasAPI.marcarFacturaCobrada(id);
+      await registrarAuditoria('facturas','marcar_cobrada','facturas_emitidas',id,null);
+    } catch(e) {
+      console.warn('Error cobrando factura', id, e);
+      errores++;
+    }
+  }
+
+  // Guardar retenciones si las hay (asignadas a la primera factura del grupo)
+  if (retenciones.length && periodo && !errores) {
+    const primeraFactura = ids[0];
+    const { data: facData } = await db.from('facturas_emitidas')
+      .select('cliente_id').eq('id', primeraFactura).single();
+    for (const r of retenciones) {
+      try {
+        await FacturasAPI.crearRetencion({
+          empresa_id: empresaId,
+          cliente_id: facData?.cliente_id || null,
+          tipo: r.tipo === 'otras' ? 'otras' : r.tipo,
+          monto: r.monto,
+          fecha,
+          periodo,
+          observaciones: `Cobro agrupado ${nroOP}`,
+        });
+      } catch(e) { console.warn('Error guardando retención', r.tipo, e); }
+    }
+  }
+
+  cerrarModal('modal-cobro-multiple');
+  _selFacturas.clear();
+  document.querySelectorAll('.cb-factura').forEach(cb => cb.checked = false);
+  const btn = document.getElementById('btn-cobro-multiple');
+  if (btn) btn.style.display = 'none';
+
+  cargarFacturas();
+  const msg = errores > 0
+    ? `⚠ ${ids.length - errores} facturas cobradas, ${errores} errores.`
+    : `✓ ${ids.length} facturas cobradas. OP: ${nroOP} · Total: ${fmt(total)}${totalRet>0?' (ret: '+fmt(totalRet)+')':''}`;
+  setTimeout(() => toast(msg, errores > 0 ? 'warn' : 'success'), 100);
+}
+
+// ============ NC/ND — FACTURA ORIGEN ============
+async function toggleFacturaOrigen(){
+  const tipo = document.getElementById('nf-tipo').value;
+  const esNcNd = tipo === 'NC' || tipo === 'ND';
+  document.getElementById('grupo-fc-origen').style.display = esNcNd ? '' : 'none';
+  if(esNcNd) await cargarFacturasOrigen();
+}
+
+let _fcOrigenTodas=[]; // lista completa sin filtrar, para el buscador
+
+async function cargarFacturasOrigen(){
+  const empId   = document.getElementById('nf-empresa').value;
+  const sel     = document.getElementById('nf-fc-origen');
+  sel.innerHTML = '<option value="">Cargando...</option>';
+  try {
+    // OJO: buscamos en TODA la empresa, no filtrado por el cliente de la NC.
+    // La importación de AFIP matchea clientes por nombre de forma difusa y
+    // a veces la NC y su factura de origen terminan con cliente_id distinto
+    // (typos, razón social con variantes). Mejor mostrar todo y dejar
+    // buscar por número o nombre.
+    const filtros = { empresaId: empId, excluirAnuladas: true };
+    const data = await FacturasAPI.getFacturas(filtros);
+    let elegibles = (data||[]).filter(r => !['NC','ND'].includes(r.tipo));
+    // Si estamos editando una NC ya vinculada a una factura que quedó
+    // anulada (justamente por esta NC), incluirla igual para poder
+    // mostrarla preseleccionada — si no, el select queda vacío.
+    if(_facturaOrigenAlAbrir && !elegibles.some(r=>r.id===_facturaOrigenAlAbrir)){
+      try{
+        const yaVinculada=await FacturasAPI.getFacturaById(_facturaOrigenAlAbrir);
+        if(yaVinculada) elegibles=[yaVinculada,...elegibles];
+      }catch(e){/* si falla, sigue sin ella */}
+    }
+    _fcOrigenTodas=elegibles;
+    document.getElementById('nf-fc-origen-buscar').value='';
+    renderOpcionesFcOrigen(elegibles);
+  } catch(e) {
+    sel.innerHTML = '<option value="">Error al cargar facturas</option>';
+  }
+  sel.onchange = mostrarInfoFcOrigen;
+}
+
+function renderOpcionesFcOrigen(lista){
+  const sel=document.getElementById('nf-fc-origen');
+  sel.innerHTML = '<option value="">— Seleccionar factura —</option>' +
+    lista.map(r =>
+      `<option value="${r.id}" data-monto="${r.monto_total}" data-acumulado="${r.monto_nc_acumulado||0}" data-numero="${r.numero_factura}" data-estado="${r.estado}">
+        ${r.numero_factura} — ${r.clientes?.nombre||'?'} — ${fmt(r.monto_total)}${r.monto_nc_acumulado>0?` (saldo: ${fmt(r.monto_total-r.monto_nc_acumulado)})`:''} — ${r.estado}
+      </option>`
+    ).join('');
+}
+
+function filtrarFacturasOrigen(){
+  const q=document.getElementById('nf-fc-origen-buscar').value.trim().toLowerCase();
+  if(!q){ renderOpcionesFcOrigen(_fcOrigenTodas); return; }
+  const filtradas=_fcOrigenTodas.filter(r =>
+    (r.numero_factura||'').toLowerCase().includes(q) ||
+    (r.clientes?.nombre||'').toLowerCase().includes(q)
+  );
+  renderOpcionesFcOrigen(filtradas);
+}
+
+function mostrarInfoFcOrigen(){
+  const sel     = document.getElementById('nf-fc-origen');
+  const opt     = sel.options[sel.selectedIndex];
+  const infoEl  = document.getElementById('nf-fc-origen-info');
+  if(!sel.value){ infoEl.style.display='none'; return; }
+  const monto      = parseFloat(opt.dataset.monto)||0;
+  const acumulado  = parseFloat(opt.dataset.acumulado)||0;
+  const numero     = opt.dataset.numero;
+  const saldo      = Math.max(monto - acumulado, 0);
+  infoEl.style.display = '';
+
+  // Precompletar monto total de la NC con el SALDO pendiente (no el bruto)
+  const totalEl = document.getElementById('nf-total');
+  const netoEl  = document.getElementById('nf-neto');
+  if(totalEl && !totalEl.value) {
+    totalEl.value = saldo.toFixed(2);
+    if(netoEl && !netoEl.value) netoEl.value = saldo.toFixed(2);
+  }
+
+  actualizarInfoNC();
+
+  // Reaccionar en vivo si el usuario cambia el monto de la NC
+  if(totalEl && !totalEl._ncListenerAttached) {
+    totalEl.addEventListener('input', actualizarInfoNC);
+    totalEl._ncListenerAttached = true;
+  }
+}
+
+function actualizarInfoNC(){
+  const sel    = document.getElementById('nf-fc-origen');
+  const opt    = sel?.options[sel.selectedIndex];
+  const infoEl = document.getElementById('nf-fc-origen-info');
+  if(!sel?.value || !opt){ return; }
+  const monto     = parseFloat(opt.dataset.monto)||0;
+  const acumulado = parseFloat(opt.dataset.acumulado)||0;
+  const numero    = opt.dataset.numero;
+  const saldo     = Math.max(monto - acumulado, 0);
+  const montoNC   = parseFloat(document.getElementById('nf-total')?.value)||0;
+
+  if(montoNC <= 0) {
+    infoEl.innerHTML = `⚠ Ingresá el monto de la NC para ver el efecto sobre la factura <strong>${numero}</strong> (saldo actual: ${fmt(saldo)}).`;
+    return;
+  }
+  if(montoNC + 0.01 >= saldo) {
+    infoEl.innerHTML = `⚠ Al guardar esta NC, la factura <strong>${numero}</strong> queda con saldo <strong>$0</strong> y pasa a estado <strong>anulada</strong>.`;
+  } else {
+    const saldoRestante = saldo - montoNC;
+    infoEl.innerHTML = `⚠ Al guardar esta NC, la factura <strong>${numero}</strong> pasa a estado <strong>anulada parcial</strong>. Saldo restante a favor: <strong>${fmt(saldoRestante)}</strong>.`;
+  }
+}
+
+
+async function init(){
+  const usuario = await ERP.initLayout('facturas');
+  if(!usuario) return;
+  document.getElementById('f-mes').value=new Date().toISOString().substring(0,7);
+  document.getElementById('c-mes').value=new Date().toISOString().substring(0,7);
+  document.getElementById('nf-fecha-emision').value=hoy();
+  document.getElementById('nr-fecha').value=hoy();
+  await cargarClientesPorEmpresa();
+  await cargarClientesRemito();
+  await cargarFacturas();
+}
+
+// ============ TABS ============
+function cambiarTab(tab,btn){
+  tabActual=tab;
+  document.querySelectorAll('.tab').forEach(t=>t.classList.remove('active'));
+  btn.classList.add('active');
+  document.getElementById('filtros-facturas').style.display=tab==='facturas'?'flex':'none';
+  document.getElementById('filtros-remitos').style.display=tab==='remitos'?'flex':'none';
+  document.getElementById('filtros-cobros').style.display=tab==='cobros'?'flex':'none';
+  document.getElementById('filtros-cc').style.display=tab==='cuenta-corriente'?'flex':'none';
+  document.getElementById('btn-nuevo').style.display=tab==='cuenta-corriente'?'none':'';
+  document.getElementById('btn-nuevo').textContent=tab==='remitos'?'+ Nuevo remito':tab==='cobros'?'+ Registrar cobro':'+ Nueva factura';
+  if(tab==='facturas') cargarFacturas();
+  else if(tab==='remitos') cargarRemitos();
+  else if(tab==='cuenta-corriente') cargarCuentaCorriente();
+  else cargarCobros();
+}
+
+function abrirNuevo(){
+  if(tabActual==='remitos') abrirModalRemito();
+  else if(tabActual==='cobros') toast('Seleccioná una factura de la pestaña Facturas para registrar un cobro.', 'warn');
+  else abrirNuevaFactura();
+}
+
+// ============ FACTURAS ============
+async function cargarFacturas(){
+  document.getElementById('contenido').innerHTML='<div class="spinner-wrap"><div class="spinner"></div>Cargando...</div>';
+  const emp=document.getElementById('f-empresa').value;
+  const estado=document.getElementById('f-estado').value;
+  const tipo=document.getElementById('f-tipo').value;
+  const mes=document.getElementById('f-mes').value;
+  const buscar=document.getElementById('f-buscar').value.toLowerCase();
+
+  const filtros={};
+  if(emp) filtros.empresaId=emp;
+  if(estado) filtros.estado=estado;
+  if(mes){
+    filtros.fechaDesde=mes+'-01';
+    // fechaHasta = último día del mes (incluyente) — FacturasAPI.getFacturas usa .lte
+    const [ym,mm]=mes.split('-').map(Number);
+    const ultimoDia=new Date(ym,mm,0).getDate(); // día 0 del mes siguiente = último día de este mes
+    filtros.fechaHasta=`${ym}-${String(mm).padStart(2,'0')}-${String(ultimoDia).padStart(2,'0')}`;
+  }
+  const facData=await FacturasAPI.getFacturas(filtros);
+  let data=facData, error=null;
+  if(tipo) data=data.filter(r=>r.tipo===tipo);
+  let rows=(data||[]);
+  if(buscar) rows=rows.filter(r=>(r.clientes?.nombre||'').toLowerCase().includes(buscar)||(r.numero_factura||'').toLowerCase().includes(buscar));
+
+  // Actualizar estados vencidos automáticamente en la vista
+  const hoyStr=hoy();
+  rows=rows.map(r=>({...r,
+    estado_visual: r.estado!=='cobrada'&&r.estado!=='anulada'&&r.fecha_cobro_estimada&&r.fecha_cobro_estimada<hoyStr?'vencida':r.estado
+  }));
+
+  rows=aplicarOrden('facturas', rows, {
+    fecha_emision: r=>r.fecha_emision||'',
+    numero_factura: r=>r.numero_factura||'',
+    tipo: r=>r.tipo||'',
+    cliente: r=>r.clientes?.nombre||'',
+    empresa: r=>r.empresas?.nombre||'',
+    monto_total: r=>Number(r.monto_total_ars||r.monto_total||0),
+    fecha_cobro_estimada: r=>r.fecha_cobro_estimada||'',
+    estado_visual: r=>r.estado_visual||'',
+  });
+
+  const esNC=r=>r.tipo==='NC';
+  // Etiqueta visual del estado — no cambia lo que se guarda en la base
+  // (sigue siendo 'anulada'/'anulada_parcial'), solo aclara en pantalla si
+  // la anulación fue por un pago normal, manual, o por una NC.
+  function estadoLabel(r){
+    const tieneNC = Number(r.monto_nc_acumulado||0) > 0;
+    if(r.estado_visual==='anulada' && tieneNC) return 'cancelada por NC';
+    if(r.estado_visual==='anulada_parcial') return tieneNC ? 'cancelada parcial (NC)' : 'anulada parcial';
+    return r.estado_visual;
+  }
+  // Bruto: solo facturas activas (no NC, no anuladas totalmente)
+  // Función auxiliar: el crédito acumulado (monto_nc_acumulado) se guarda en
+  // la MISMA moneda que la factura — para sumarlo en pesos hay que aplicar
+  // la misma proporción sobre el equivalente en pesos.
+  const acreditadoArs=r=>{
+    const bruto=Number(r.monto_total||0);
+    const brutoArs=Number(r.monto_total_ars||r.monto_total||0);
+    const acum=Number(r.monto_nc_acumulado||0);
+    return bruto ? brutoArs*(acum/bruto) : 0;
+  };
+  const totalFac=rows.filter(r=>!esNC(r)&&r.estado!=='anulada').reduce((s,r)=>s+Number(r.monto_total_ars||r.monto_total||0),0);
+  // Crédito ya aplicado a esas mismas facturas (vive en monto_nc_acumulado, no se vuelve a sumar por NC aparte)
+  const totalAcreditado=rows.filter(r=>!esNC(r)&&r.estado!=='anulada').reduce((s,r)=>s+acreditadoArs(r),0);
+  // Informativo: total de NC emitidas en el período (para mostrar aparte, no participa del cálculo del neto)
+  const totalNC=rows.filter(r=>esNC(r)).reduce((s,r)=>s+Number(r.monto_total_ars||r.monto_total||0),0);
+  const neto=totalFac-totalAcreditado;
+
+  document.getElementById('contenido').innerHTML=`
+    <div style="padding:12px 20px;display:flex;gap:20px;border-bottom:1px solid var(--border);flex-wrap:wrap">
+      <span style="font-size:12px;color:var(--muted)">${rows.length} registros</span>
+      <span style="font-size:12px;color:var(--muted)">Facturado: <strong style="color:var(--text)">${fmt(totalFac)}</strong></span>
+      ${totalNC>0?`<span style="font-size:12px;color:var(--muted)" title="Informativo — ya reflejado en el saldo de cada factura, no se resta dos veces">NC emitidas: <strong style="color:var(--red)">-${fmt(totalNC)}</strong></span>`:''}
+      <span style="font-size:12px;color:var(--muted)">Neto: <strong style="color:var(--green)">${fmt(neto)}</strong></span>
+    </div>
+    <div style="overflow-x:auto">
+    <table>
+      <thead><tr>
+        <th onclick="ordenarPor('facturas','empresa',cargarFacturas)" style="cursor:pointer;user-select:none">Empresa ${flechaOrden('facturas','empresa')}</th>
+        <th onclick="ordenarPor('facturas','fecha_emision',cargarFacturas)" style="cursor:pointer;user-select:none">Fecha ${flechaOrden('facturas','fecha_emision')}</th>
+        <th onclick="ordenarPor('facturas','numero_factura',cargarFacturas)" style="cursor:pointer;user-select:none">N° Factura ${flechaOrden('facturas','numero_factura')}</th>
+        <th onclick="ordenarPor('facturas','tipo',cargarFacturas)" style="cursor:pointer;user-select:none">Tipo ${flechaOrden('facturas','tipo')}</th>
+        <th onclick="ordenarPor('facturas','cliente',cargarFacturas)" style="cursor:pointer;user-select:none">Cliente ${flechaOrden('facturas','cliente')}</th>
+        <th onclick="ordenarPor('facturas','monto_total',cargarFacturas)" style="cursor:pointer;user-select:none">Total ${flechaOrden('facturas','monto_total')}</th>
+        <th style="text-align:center">Moneda</th>
+        <th style="text-align:center">Rem.</th>
+        <th onclick="ordenarPor('facturas','estado_visual',cargarFacturas)" style="cursor:pointer;user-select:none">Estado ${flechaOrden('facturas','estado_visual')}</th>
+        <th onclick="ordenarPor('facturas','fecha_cobro_estimada',cargarFacturas)" style="cursor:pointer;user-select:none">Vence ${flechaOrden('facturas','fecha_cobro_estimada')}</th>
+        <th>Acciones</th>
+      </tr></thead>
+      <tbody>${rows.length?rows.map(r=>{
+        const venc=r.estado_visual==='vencida';
+        const dias=r.fecha_cobro_estimada?Math.floor((new Date()-new Date(r.fecha_cobro_estimada+'T12:00:00'))/86400000):0;
+        const acumNC=Number(r.monto_nc_acumulado||0);
+        const saldoNeto=Math.max(Number(r.monto_total||0)-acumNC,0);
+        // Cobro: el cliente paga en pesos. Si la FC es USD, se pasa a ARS con el TC de la factura
+        const tcCobro=r.moneda==='USD'?(Number(r.tipo_cambio)||(Number(r.monto_total)?Number(r.monto_total_ars||0)/Number(r.monto_total):1)):1;
+        const saldoCobro=Math.round(saldoNeto*tcCobro*100)/100;
+        const netoCobro=Math.round(Number(r.monto_neto||0)*tcCobro*100)/100;
+        return `<tr class="${venc?'vencida-row':''}">
+          <td style="font-size:12px">${r.empresas?.nombre||'—'}</td>
+          <td class="mono">${fmtF(r.fecha_emision)}</td>
+          <td class="mono">${r.numero_factura||'—'}</td>
+          <td><span class="estado ${r.tipo==='NC'?'anulada':'pendiente'}" style="${r.tipo==='NC'?'background:rgba(239,68,68,0.1);color:var(--red)':'background:var(--bg3);color:var(--muted)'}">${r.tipo}</span></td>
+          <td>${r.clientes?.nombre||'—'}</td>
+          <td class="mono" style="cursor:pointer;text-decoration:underline dotted;text-underline-offset:3px" onclick="abrirDetalleFc('${r.id}')" title="Ver detalle">${esNC(r)?'−':''}${r.moneda==='USD'?'US$ '+fmt(r.monto_total).replace('$',''):fmt(r.monto_total)}${r.moneda==='USD'?`<div style="font-size:10px;color:var(--blue)">≈ ${fmt(r.monto_total_ars||0)} (TC ${r.tipo_cambio})</div>`:''}${!esNC(r)&&acumNC>0?`<div style="font-size:10px;color:var(--purple)">saldo: ${fmt(saldoNeto)}</div>`:''}</td>
+          <td style="text-align:center">${r.moneda==='USD'?'<span style="font-size:10px;color:var(--blue);border:1px solid var(--blue);border-radius:4px;padding:1px 5px">USD</span>':'<span style="font-size:10px;color:var(--muted)">ARS</span>'}</td>
+          <td style="text-align:center">${(r.remitos_ids&&r.remitos_ids.length)?'<span title="Tiene remitos vinculados" style="display:inline-block;width:10px;height:10px;border-radius:50%;background:#22d3a0"></span>':'<span title="Sin remitos vinculados" style="display:inline-block;width:10px;height:10px;border-radius:50%;background:transparent;border:2px solid #5a6278"></span>'}</td>
+          <td>${(r.tipo==='NC'||r.tipo==='ND')?'<span style="color:var(--muted);font-size:12px">— no aplica —</span>':`<span class="estado ${r.estado_visual}">${estadoLabel(r)}</span>`}</td>
+          <td>${r.fecha_cobro_estimada?`<span style="font-size:12px${venc?';color:var(--red)':''}">${fmtF(r.fecha_cobro_estimada)}${venc?` <span class="dias-badge">${dias}d</span>`:''}</span>`:'—'}</td>
+          <td>
+            <div style="display:flex;gap:6px">
+              ${r.estado!=='cobrada'&&r.estado!=='anulada'&&!esNC(r)?`
+                <input type="checkbox" class="cb-factura" id="cb-fac-${r.id}" onchange="toggleSeleccionFactura('${r.id}','${r.empresa_id}',${saldoCobro})" style="cursor:pointer;width:14px;height:14px">
+                <button class="btn btn-sm btn-success" onclick="abrirCobro('${r.id}','${r.empresa_id}','${r.numero_factura}','${saldoCobro}','${netoCobro}')">Cobrar</button>`:''}
+              <button class="btn btn-sm btn-ghost" onclick="editarFactura('${r.id}')">Editar</button>
+              ${r.estado!=='anulada'&&!esNC(r)?`<button class="btn btn-sm btn-danger" onclick="anularFactura('${r.id}','${r.numero_factura}')">Anular</button>`:''}
+            </div>
+          </td>
+        </tr>`;
+      }).join(''):'<tr><td colspan="9" style="text-align:center;padding:40px;color:var(--muted)">Sin facturas</td></tr>'}</tbody>
+    </table></div>`;
+}
+
+// ============ REMITOS ============
+async function cargarRemitos(){
+  document.getElementById('contenido').innerHTML='<div class="spinner-wrap"><div class="spinner"></div>Cargando...</div>';
+  const emp=document.getElementById('r-empresa').value;
+  const estado=document.getElementById('r-estado').value;
+  let remLegData=await RemitosAPI.getRemitosLegacy({});
+  if(emp) remLegData=remLegData.filter(r=>r.empresa_id===emp);
+  if(estado) remLegData=remLegData.filter(r=>r.estado===estado);
+  const data=remLegData;
+  const rows=data||[];
+  document.getElementById('contenido').innerHTML=`
+    <div style="overflow-x:auto"><table>
+      <thead><tr><th>Empresa</th><th>N° Remito</th><th>Fecha</th><th>Cliente</th><th>Proyecto</th><th>Total</th><th>Estado</th><th>Acciones</th></tr></thead>
+      <tbody>${rows.length?rows.map(r=>`<tr>
+        <td style="font-size:12px">${r.empresas?.nombre||'—'}</td>
+        <td class="mono">${r.numero_remito}</td>
+        <td class="mono">${fmtF(r.fecha)}</td>
+        <td>${r.clientes?.nombre||'—'}</td>
+        <td style="font-size:12px;color:var(--muted)">${r.proyectos?.nombre||'—'}</td>
+        <td class="mono">${fmt(r.total)}</td>
+        <td><span class="estado ${r.estado}">${r.estado}</span></td>
+        <td><div style="display:flex;gap:6px">
+          ${r.estado==='pendiente'?`<button class="btn btn-sm btn-primary" onclick="convertirAFactura('${r.id}','${r.cliente_id}','${r.empresa_id}','${r.total}')">→ Facturar</button>`:''}
+          <button class="btn btn-sm btn-danger" onclick="borrarRemito('${r.id}')">Borrar</button>
+        </div></td>
+      </tr>`).join(''):'<tr><td colspan="8" style="text-align:center;padding:40px;color:var(--muted)">Sin remitos</td></tr>'}</tbody>
+    </table></div>`;
+}
+
+// ============ COBROS ============
+async function cargarCobros(){
+  document.getElementById('contenido').innerHTML='<div class="spinner-wrap"><div class="spinner"></div>Cargando...</div>';
+  const emp=document.getElementById('c-empresa').value;
+  const mes=document.getElementById('c-mes').value;
+  let cobData=await FacturasAPI.getCobros({});
+  if(emp) cobData=cobData.filter(r=>r.empresa_id===emp);
+  if(mes){const mI=mes+'-01';const mFin=finMesExclusivo(mes);cobData=cobData.filter(r=>r.fecha>=mI&&r.fecha<mFin);}
+  const data=cobData;
+  let rows=data||[];
+  rows=aplicarOrden('cobros', rows, {
+    empresa: r=>r.empresas?.nombre||'',
+    fecha: r=>r.fecha||'',
+    factura: r=>r.facturas_emitidas?.numero_factura||'',
+    cliente: r=>r.facturas_emitidas?.clientes?.nombre||'',
+    monto: r=>Number(r.monto||0),
+    metodo_pago: r=>r.metodo_pago||'',
+  });
+  const total=rows.reduce((s,r)=>s+Number(r.monto||0),0);
+  document.getElementById('contenido').innerHTML=`
+    <div style="padding:12px 20px;border-bottom:1px solid var(--border)">
+      <span style="font-size:12px;color:var(--muted)">Total cobrado: <strong style="color:var(--green)">${fmt(total)}</strong></span>
+    </div>
+    <div style="overflow-x:auto"><table>
+      <thead><tr>
+        <th onclick="ordenarPor('cobros','empresa',cargarCobros)" style="cursor:pointer;user-select:none">Empresa ${flechaOrden('cobros','empresa')}</th>
+        <th onclick="ordenarPor('cobros','fecha',cargarCobros)" style="cursor:pointer;user-select:none">Fecha ${flechaOrden('cobros','fecha')}</th>
+        <th onclick="ordenarPor('cobros','factura',cargarCobros)" style="cursor:pointer;user-select:none">Factura ${flechaOrden('cobros','factura')}</th>
+        <th onclick="ordenarPor('cobros','cliente',cargarCobros)" style="cursor:pointer;user-select:none">Cliente ${flechaOrden('cobros','cliente')}</th>
+        <th onclick="ordenarPor('cobros','monto',cargarCobros)" style="cursor:pointer;user-select:none">Monto ${flechaOrden('cobros','monto')}</th>
+        <th onclick="ordenarPor('cobros','metodo_pago',cargarCobros)" style="cursor:pointer;user-select:none">Método ${flechaOrden('cobros','metodo_pago')}</th>
+        <th>N° Cheque</th>
+      </tr></thead>
+      <tbody>${rows.length?rows.map(r=>`<tr>
+        <td style="font-size:12px">${r.empresas?.nombre||'—'}</td>
+        <td class="mono">${fmtF(r.fecha)}</td>
+        <td class="mono">${r.facturas_emitidas?.numero_factura||'—'}</td>
+        <td>${r.facturas_emitidas?.clientes?.nombre||'—'}</td>
+        <td class="mono" style="color:var(--green)">${fmt(r.monto)}</td>
+        <td>${r.metodo_pago||'—'}</td>
+        <td class="mono" style="color:var(--muted)">${r.numero_cheque||'—'}</td>
+      </tr>`).join(''):'<tr><td colspan="7" style="text-align:center;padding:40px;color:var(--muted)">Sin cobros</td></tr>'}</tbody>
+    </table></div>`;
+}
+
+// ============ NUEVA FACTURA ============
+async function cargarClientesPorEmpresa(){
+  const empId=document.getElementById('nf-empresa').value;
+  const data=await ClientesAPI.getClientesSelect(empId);
+  const sel=document.getElementById('nf-cliente');
+  sel.innerHTML=(data||[]).map(c=>`<option value="${c.id}">${c.nombre}</option>`).join('');
+  const tipo = document.getElementById('nf-tipo').value;
+  if(tipo==='NC'||tipo==='ND') cargarFacturasOrigen();
+}
+
+async function cargarClientesRemito(){
+  const empId=document.getElementById('nr-empresa').value;
+  const data=await ClientesAPI.getClientesSelect(empId);
+  const sel=document.getElementById('nr-cliente');
+  sel.innerHTML=(data||[]).map(c=>`<option value="${c.id}">${c.nombre}</option>`).join('');
+}
+
+function toggleTipoCambio(){
+  const esUsd = document.getElementById('nf-moneda').value === 'USD';
+  document.getElementById('grupo-tipo-cambio').style.display = esUsd ? '' : 'none';
+  calcularTotal();
+}
+
+function calcularTotal(){
+  const neto=parseFloat(document.getElementById('nf-neto').value)||0;
+  const iva=parseFloat(document.getElementById('nf-iva').value)||0;
+  const total=neto+iva;
+  document.getElementById('nf-total').value=total.toFixed(2);
+
+  const esUsd = document.getElementById('nf-moneda').value === 'USD';
+  const infoEl = document.getElementById('nf-total-ars-info');
+  if(esUsd){
+    const tc=parseFloat(document.getElementById('nf-tipo-cambio').value)||0;
+    infoEl.style.display='';
+    infoEl.textContent = tc>0
+      ? `≈ ${fmt(total*tc)} al tipo de cambio cargado`
+      : '⚠ Ingresá el tipo de cambio para ver el equivalente en pesos';
+  } else {
+    infoEl.style.display='none';
+  }
+}
+
+function abrirNuevaFactura(){
+  facturaEditId=null;
+  _facturaOrigenAlAbrir=null;
+  _montoNcAlAbrir=0;
+  _remitosSeleccionados=[];
+  document.getElementById('modal-titulo').textContent='Nueva factura';
+  document.getElementById('nf-numero').value='';
+  document.getElementById('nf-moneda').value='ARS';
+  document.getElementById('nf-tipo-cambio').value='';
+  toggleTipoCambio();
+  document.getElementById('nf-neto').value='';
+  document.getElementById('nf-iva').value='';
+  document.getElementById('nf-total').value='';
+  document.getElementById('nf-obs').value='';
+  document.getElementById('nf-estado').value='pendiente';
+  document.getElementById('nf-tipo').value='A';
+  document.getElementById('nf-fecha-emision').value=hoy();
+  document.getElementById('grupo-fc-origen').style.display='none';
+  document.getElementById('nf-fc-origen-info').style.display='none';
+  renderRemitosSeleccionados();
+  cargarRemitosParaFactura();
+  document.getElementById('modal-factura').classList.add('show');
+}
+
+async function editarFactura(id){
+  const data=await FacturasAPI.getFacturaById(id);
+  if(!data) return;
+  facturaEditId=id;
+  _facturaOrigenAlAbrir=data.factura_origen_id||null;
+  _montoNcAlAbrir=Number(data.monto_total||0);
+  _remitosDetalles={};
+  _itemsNoVinculados=new Set();
+  document.getElementById('modal-titulo').textContent='Editar factura';
+  document.getElementById('nf-empresa').value=data.empresa_id;
+  await cargarClientesPorEmpresa();
+  document.getElementById('nf-cliente').value=data.cliente_id;
+  document.getElementById('nf-tipo').value=data.tipo;
+  document.getElementById('nf-numero').value=data.numero_factura;
+  document.getElementById('nf-fecha-emision').value=data.fecha_emision;
+  document.getElementById('nf-fecha-cobro').value=data.fecha_cobro_estimada||'';
+  document.getElementById('nf-neto').value=data.monto_neto;
+  document.getElementById('nf-iva').value=data.monto_iva;
+  document.getElementById('nf-total').value=data.monto_total;
+  document.getElementById('nf-moneda').value=data.moneda||'ARS';
+  document.getElementById('nf-tipo-cambio').value=data.tipo_cambio||'';
+  toggleTipoCambio();
+  document.getElementById('nf-estado').value=data.estado;
+  document.getElementById('nf-obs').value=data.observaciones||'';
+  _remitosSeleccionados=data.remitos_ids||[];
+
+  // Si es NC/ND, el onchange de nf-tipo nunca se dispara al setear .value a
+  // mano — hay que llamar el toggle nosotros para que aparezca el selector
+  // de factura origen, y precargar el vínculo que ya tenía (si tenía).
+  if(data.tipo==='NC'||data.tipo==='ND'){
+    await toggleFacturaOrigen();
+    const selOrigen=document.getElementById('nf-fc-origen');
+    if(selOrigen && data.factura_origen_id){
+      selOrigen.value=data.factura_origen_id;
+      actualizarInfoNC();
+    }
+  }
+
+  // Cargar items de cada remito ya vinculado para mostrar el detalle y nombre correcto
+  if(_remitosSeleccionados.length){
+    await cargarRemitosParaFactura();
+    await Promise.all(_remitosSeleccionados.map(async rid=>{
+      try{
+        const [remito,items]=await Promise.all([
+          RemitosAPI.getRemitoById(rid),
+          RemitosAPI.getItemsRemito(rid)
+        ]);
+        _remitosDetalles[rid]={remito,items:items||[]};
+      }catch(e){console.warn('No se pudo cargar remito',rid,e);}
+    }));
+  }
+
+  renderRemitosSeleccionados();
+  await cargarRemitosParaFactura();
+  actualizarDiferencia();
+  document.getElementById('modal-factura').classList.add('show');
+}
+
+async function guardarFactura(){
+  const tipo = document.getElementById('nf-tipo').value;
+  const esNcNd = tipo === 'NC' || tipo === 'ND';
+  const fcOrigenId = document.getElementById('nf-fc-origen')?.value || null;
+
+  // Validar que NC/ND tenga factura de origen (crear o editar)
+  if(esNcNd && !fcOrigenId){
+    toast('Una Nota de Crédito/Débito debe tener una factura de origen asociada.', 'warn');
+    return;
+  }
+
+  const moneda = document.getElementById('nf-moneda').value;
+  const tipoCambio = parseFloat(document.getElementById('nf-tipo-cambio').value)||null;
+  if(moneda==='USD' && !tipoCambio){
+    toast('Ingresá el tipo de cambio para una factura en dólares.', 'warn');
+    return;
+  }
+
+  const payload={
+    empresa_id:document.getElementById('nf-empresa').value,
+    cliente_id:document.getElementById('nf-cliente').value,
+    tipo,
+    numero_factura:document.getElementById('nf-numero').value,
+    fecha_emision:document.getElementById('nf-fecha-emision').value,
+    fecha_cobro_estimada:document.getElementById('nf-fecha-cobro').value||null,
+    monto_neto:parseFloat(document.getElementById('nf-neto').value)||0,
+    monto_iva:parseFloat(document.getElementById('nf-iva').value)||0,
+    monto_total:parseFloat(document.getElementById('nf-total').value)||0,
+    moneda,
+    tipo_cambio: moneda==='USD' ? tipoCambio : null,
+    estado:document.getElementById('nf-estado').value,
+    observaciones:document.getElementById('nf-obs').value||null,
+    remitos_ids:_remitosSeleccionados,
+    factura_origen_id: fcOrigenId || null,
+  };
+  if(!payload.cliente_id)  payload.cliente_id  = null;
+  if(!payload.proyecto_id) payload.proyecto_id = null;
+  if(!payload.contrato_id) payload.contrato_id = null;
+  if(!payload.numero_factura||!payload.monto_total){toast('Completá número y monto.', 'warn');return;}
+  let error,data;
+  if(facturaEditId){
+    try{ await FacturasAPI.actualizarFactura(facturaEditId,payload); }catch(e){error=e;}
+    data={id:facturaEditId};
+  } else {
+    try{ data=await FacturasAPI.crearFactura(payload); }catch(e){error=e;}
+  }
+  if(error){toast('Error al guardar: '+(error?.message||String(error)), 'error');return;}
+
+  const factId=data?.id||facturaEditId;
+  await registrarAuditoria('facturas', facturaEditId?'editar':'crear', 'facturas_emitidas', factId,
+    `Número ${payload.numero_factura}`);
+
+  // Marcar remitos como facturados
+  if(_remitosSeleccionados.length&&factId){
+    for(const rid of _remitosSeleccionados){
+      await RemitosAPI.vincularRemitoFactura(rid, factId);
+      await registrarAuditoria('facturas','vincular_remito','remitos_v2',rid,`Vinculado a factura ${payload.numero_factura}`);
+    }
+  }
+
+  // Si es NC/ND con FC origen → aplicar el crédito a la factura origen
+  // (anula completo si cubre el 100%, o queda 'anulada_parcial' con saldo).
+  // Si estamos EDITANDO una NC/ND que ya tenía un vínculo previo, primero
+  // hay que revertir ese vínculo anterior (si cambió de factura o de monto)
+  // antes de aplicar el nuevo — si no, el crédito quedaría duplicado o mal
+  // repartido entre dos facturas.
+  let resultadoNC = null;
+  if(esNcNd && fcOrigenId){
+    const cambioOrigen = facturaEditId && (_facturaOrigenAlAbrir !== fcOrigenId);
+    const cambioMonto  = facturaEditId && (Number(_montoNcAlAbrir) !== Number(payload.monto_total));
+    try {
+      // Revertir el vínculo previo si corresponde
+      if(facturaEditId && _facturaOrigenAlAbrir && (cambioOrigen || cambioMonto)){
+        await FacturasAPI.revertirNotaCredito(_facturaOrigenAlAbrir, _montoNcAlAbrir);
+      }
+      // Aplicar el vínculo actual — siempre que sea alta nueva, o edición
+      // sin vínculo previo (primer vínculo de una NC importada), o cambió algo
+      if(!facturaEditId || !_facturaOrigenAlAbrir || cambioOrigen || cambioMonto){
+        resultadoNC = await FacturasAPI.aplicarNotaCredito(fcOrigenId, payload.monto_total);
+        await registrarAuditoria('facturas', tipo==='NC'?'aplicar_nc':'aplicar_nd', 'facturas_emitidas', fcOrigenId,
+          `${payload.numero_factura} — monto ${fmt(payload.monto_total)} — nuevo estado: ${resultadoNC?.nuevo_estado||'?'}`);
+      }
+    } catch(e) {
+      console.warn('No se pudo aplicar/revertir la NC/ND en la factura origen:', e);
+      toast('NC/ND guardada, pero no se pudo aplicar el crédito a la factura de origen automáticamente.', 'warn');
+    }
+  }
+
+  cerrarModal('modal-factura');
+  _remitosSeleccionados=[];
+  cargarFacturas();
+  if(esNcNd && fcOrigenId && resultadoNC){
+    const sel = document.getElementById('nf-fc-origen');
+    const numero = sel?.options[sel.selectedIndex]?.dataset?.numero || '';
+    const msg = resultadoNC.nuevo_estado === 'anulada'
+      ? `NC guardada. Factura ${numero} cancelada por NC (saldo $0).`
+      : `NC guardada. Factura ${numero} queda con saldo a favor de ${fmt(Number(resultadoNC.monto_total) - Number(resultadoNC.nuevo_acumulado))}.`;
+    setTimeout(()=>toast(msg, 'success'), 100);
+  }
+}
+
+async function anularFactura(id,numero){
+  if(!(await confirmar(`¿Anular la factura ${numero}? Esta acción no se puede deshacer.`))) return;
+  await FacturasAPI.anularFactura(id);
+  await registrarAuditoria('facturas','anular','facturas_emitidas',id,`Número ${numero}`);
+  cargarFacturas();
+}
+
+// ============ COBROS ============
+let cobroMontoNeto=0;
+
+function abrirCobro(factId,empId,numero,total,neto){
+  cobroFacturaId=factId;
+  cobroEmpresaId=empId;
+  const t=parseFloat(total)||0;
+  cobroMontoNeto=parseFloat(neto)||0;
+  document.getElementById('cobro-factura-info').textContent=`Factura ${numero} — Total: ${fmt(t)}`;
+  document.getElementById('nc-fecha').value=hoy();
+  document.getElementById('nc-total-factura').value=t;
+  document.getElementById('nc-monto').value=t;
+  document.getElementById('nc-cheque').value='';
+  document.getElementById('nc-obs').value='';
+  document.getElementById('nc-periodo-ret').value=new Date().toISOString().substring(0,7);
+  // Mostrar base neto s/IVA
+  const fmtN=v=>new Intl.NumberFormat('es-AR',{style:'currency',currency:'ARS',maximumFractionDigits:0}).format(v||0);
+  document.getElementById('ret-base-label').textContent=fmtN(cobroMontoNeto);
+  // Limpiar retenciones y porcentajes
+  ['ret-iva','ret-ganancias','ret-iibb','ret-suss','ret-municipal','ret-otras',
+   'pct-iva','pct-ganancias','pct-iibb','pct-suss','pct-municipal','pct-otras'].forEach(id=>{
+    document.getElementById(id).value='';
+  });
+  calcularNetoPercibido();
+  document.getElementById('modal-cobro').classList.add('show');
+}
+
+// Calcula monto desde porcentaje sobre base neto s/IVA
+function pctAMonto(tipo){
+  const pct=parseFloat(document.getElementById('pct-'+tipo).value)||0;
+  const monto=cobroMontoNeto>0?(cobroMontoNeto*pct/100):0;
+  document.getElementById('ret-'+tipo).value=monto>0?monto.toFixed(2):'';
+  calcularNetoPercibido();
+}
+
+function calcularNetoPercibido(){
+  const total=parseFloat(document.getElementById('nc-total-factura').value)||0;
+  const retIva=parseFloat(document.getElementById('ret-iva').value)||0;
+  const retGan=parseFloat(document.getElementById('ret-ganancias').value)||0;
+  const retIibb=parseFloat(document.getElementById('ret-iibb').value)||0;
+  const retSuss=parseFloat(document.getElementById('ret-suss').value)||0;
+  const retMuni=parseFloat(document.getElementById('ret-municipal').value)||0;
+  const retOtras=parseFloat(document.getElementById('ret-otras').value)||0;
+  const totalRet=retIva+retGan+retIibb+retSuss+retMuni+retOtras;
+  const neto=total-totalRet;
+  const fmt2=v=>new Intl.NumberFormat('es-AR',{style:'currency',currency:'ARS',maximumFractionDigits:0}).format(v||0);
+  document.getElementById('total-ret').textContent=fmt2(totalRet);
+  document.getElementById('neto-cobro').textContent=fmt2(neto);
+  document.getElementById('nc-monto').value=neto.toFixed(2);
+}
+
+async function guardarCobro(){
+  const monto=parseFloat(document.getElementById('nc-monto').value)||0;
+  if(!monto){toast('Ingresá un monto.', 'warn');return;}
+
+  // Guardar cobro
+  let error;
+  try{ await FacturasAPI.registrarCobro({
+    empresa_id:cobroEmpresaId,
+    factura_id:cobroFacturaId,
+    fecha:document.getElementById('nc-fecha').value,
+    monto,
+    metodo_pago:document.getElementById('nc-metodo').value,
+    numero_cheque:document.getElementById('nc-cheque').value||null,
+    observaciones:document.getElementById('nc-obs').value||null,
+  });
+  }catch(e){error=e;}
+  if(error){toast('Error al guardar cobro: ', 'error');return;}
+
+  // Marcar factura como cobrada
+  await FacturasAPI.marcarFacturaCobrada(cobroFacturaId);
+  await registrarAuditoria('facturas','marcar_cobrada','facturas_emitidas',cobroFacturaId,`Monto cobro ${monto}`);
+
+  // Guardar retenciones si hay alguna
+  const periodo=document.getElementById('nc-periodo-ret').value;
+  const fecha=document.getElementById('nc-fecha').value;
+  const retenciones=[
+    {tipo:'iva',      id:'ret-iva'},
+    {tipo:'ganancias',id:'ret-ganancias'},
+    {tipo:'iibb',     id:'ret-iibb'},
+    {tipo:'suss',     id:'ret-suss'},
+    {tipo:'municipal',id:'ret-municipal'},
+    {tipo:'otro',     id:'ret-otras'},
+  ];
+  const retsAGuardar=retenciones
+    .map(r=>({...r,monto:parseFloat(document.getElementById(r.id).value)||0}))
+    .filter(r=>r.monto>0)
+    .map(r=>({
+      empresa_id:cobroEmpresaId,
+      cliente_id:null,
+      tipo:r.tipo,
+      periodo,
+      fecha,
+      monto:r.monto,
+      nro_certificado:null,
+      observaciones:`Retención de factura ${document.getElementById('cobro-factura-info').textContent}`,
+    }));
+
+  if(retsAGuardar.length>0){
+    let errRet;
+    try{ await FacturasAPI.crearRetenciones(retsAGuardar); }catch(e){ errRet=e; }
+    if(errRet) console.warn('Error al guardar retenciones:',errRet.message);
+    else console.log(`${retsAGuardar.length} retenciones guardadas en módulo Impuestos`);
+  }
+
+  cerrarModal('modal-cobro');
+  cargarFacturas();
+  const msgRet=retsAGuardar.length>0?`
+✓ ${retsAGuardar.length} retención(es) guardada(s) en Impuestos`:'';
+  setTimeout(()=>toast(`✓ Cobro registrado${msgRet}`, 'success'),100);
+}
+
+// ============ REMITOS ============
+function abrirModalRemito(){
+  document.getElementById('modal-remito').classList.add('show');
+}
+
+async function guardarRemito(){
+  const payload={
+    empresa_id:document.getElementById('nr-empresa').value,
+    cliente_id:document.getElementById('nr-cliente').value,
+    numero_remito:document.getElementById('nr-numero').value,
+    fecha:document.getElementById('nr-fecha').value,
+    observaciones:document.getElementById('nr-obs').value||null,
+    estado:'pendiente',total:0,
+  };
+  if(!payload.numero_remito){toast('Ingresá número de remito.', 'warn');return;}
+  try{ await RemitosAPI.crearRemitoLegacy(payload); }catch(e){error=e;}
+  if(error){toast('Error: ', 'error');return;}
+  cerrarModal('modal-remito');
+  cargarRemitos();
+}
+
+async function borrarRemito(id){
+  if(!(await confirmar('¿Borrar este remito?'))) return;
+  await RemitosAPI.eliminarRemitoLegacy(id);
+  cargarRemitos();
+}
+
+async function convertirAFactura(remitoId,clienteId,empresaId,total){
+  facturaEditId=null;
+  _facturaOrigenAlAbrir=null;
+  _montoNcAlAbrir=0;
+  _remitosSeleccionados=[remitoId];
+  document.getElementById('nf-empresa').value=empresaId;
+  await cargarClientesPorEmpresa();
+  document.getElementById('nf-cliente').value=clienteId;
+  document.getElementById('nf-moneda').value='ARS';
+  document.getElementById('nf-tipo-cambio').value='';
+  toggleTipoCambio();
+  document.getElementById('nf-total').value=total;
+  document.getElementById('nf-neto').value=total;
+  document.getElementById('nf-iva').value='';
+  document.getElementById('nf-numero').value='';
+  document.getElementById('nf-obs').value='';
+  document.getElementById('nf-estado').value='pendiente';
+  document.getElementById('nf-fecha-emision').value=hoy();
+  document.getElementById('modal-titulo').textContent='Nueva factura desde remito';
+  renderRemitosSeleccionados();
+  await cargarRemitosParaFactura();
+  document.getElementById('modal-factura').classList.add('show');
+}
+
+// ============ IMPORT AFIP ============
+function abrirImport(){ document.getElementById('modal-import').classList.add('show'); }
+
+function procesarExcel(input){
+  const file=input.files[0];
+  if(!file) return;
+  const reader=new FileReader();
+  reader.onload=e=>{
+    const wb=XLSX.read(e.target.result,{type:'array'});
+    const ws=wb.Sheets[wb.SheetNames[0]];
+    const json=XLSX.utils.sheet_to_json(ws,{header:1});
+    let hrIdx=0;
+    for(let i=0;i<Math.min(5,json.length);i++){
+      if(json[i][0]&&String(json[i][0]).toLowerCase().includes('fecha')){hrIdx=i;break;}
+    }
+    const rows=json.slice(hrIdx+1).filter(r=>r[0]&&r[27]);
+    importRows=rows.map(r=>{
+      const fechaRaw=r[0];
+      let fechaISO;
+      if(typeof fechaRaw==='number'){
+        // Excel guarda fechas como serial numérico (días desde 1899-12-30)
+        // cuando la celda tiene formato de fecha real (no texto).
+        const d=XLSX.SSF.parse_date_code(fechaRaw);
+        fechaISO=`${d.y}-${String(d.m).padStart(2,'0')}-${String(d.d).padStart(2,'0')}`;
+      } else {
+        const fecha=String(fechaRaw||'');
+        fechaISO=fecha.includes('/')?fecha.split('/').reverse().join('-'):fecha;
+      }
+      const tipo=getTipo(String(r[1]||''));
+      const pv=parseInt(r[2])||0;
+      const nro=parseInt(r[3])||0;
+      const numero=`${String(pv).padStart(5,'0')}-${String(nro).padStart(8,'0')}`;
+      const neto=parseFloat(r[22])||0;
+      const iva=parseFloat(r[26])||0;
+      const total=parseFloat(r[27])||0;
+      const cliente=String(r[8]||'').trim().toUpperCase();
+      const cuit=String(r[7]||'').replace(/[^0-9]/g,'');
+      return {fecha:fechaISO,tipo,numero,cliente,cuit,neto,iva,total};
+    }).filter(r=>r.total>0);
+    document.getElementById('imp-preview').innerHTML=`
+      <p style="font-size:13px;color:var(--muted);margin-bottom:8px">${importRows.length} facturas encontradas</p>
+      <div style="overflow-x:auto;max-height:200px;overflow-y:auto"><table>
+        <thead><tr><th>Fecha</th><th>Tipo</th><th>N°</th><th>Cliente</th><th>Total</th></tr></thead>
+        <tbody>${importRows.slice(0,10).map(r=>`<tr><td class="mono">${r.fecha}</td><td>${r.tipo}</td><td class="mono">${r.numero}</td><td>${r.cliente}</td><td class="mono">${fmt(r.total)}</td></tr>`).join('')}
+        ${importRows.length>10?`<tr><td colspan="5" style="text-align:center;color:var(--muted);font-size:12px">...y ${importRows.length-10} más</td></tr>`:''}</tbody>
+      </table></div>`;
+    document.getElementById('btn-importar').style.display='block';
+  };
+  reader.readAsArrayBuffer(file);
+}
+
+function getTipo(t){
+  t=t.toUpperCase();
+  // Códigos AFIP reales:
+  //   1   Factura A                                    -> A
+  //   201 Factura de Crédito electrónica MiPyMEs (FCE)  -> FCE  (es FACTURA, cuenta como ingreso)
+  //   3   Nota de Crédito A                             -> NC
+  //   203 Nota de Crédito electrónica MiPyMEs (FCE)      -> NC   (aunque diga "FCE", es una NC)
+  //   2   Nota de Débito A                              -> ND
+  // "NOTA DE..." SIEMPRE va primero: el 203 contiene la palabra "FCE" en el
+  // nombre pero es una nota de crédito, no una factura — si chequeáramos
+  // FCE antes, el 203 quedaría mal clasificado como ingreso en vez de NC.
+  if(t.includes('NOTA DE CRÉDITO')||t.includes('NOTA DE CREDITO')) return 'NC';
+  if(t.includes('NOTA DE DÉBITO')||t.includes('NOTA DE DEBITO')) return 'ND';
+  if(t.includes('FCE')||t.includes('CRÉDITO ELECTRÓNICA')||t.includes('CREDITO ELECTRONICA')) return 'FCE';
+  if(t.includes(' A')) return 'A';
+  if(t.includes(' B')) return 'B';
+  if(t.includes(' C')) return 'C';
+  return 'A';
+}
+
+async function confirmarImport(){
+  const empId=document.getElementById('imp-empresa').value;
+  const clientes=await ClientesAPI.getClientes({empresaId:empId,soloActivos:false});
+  let ok=0,skip=0;
+  for(const r of importRows){
+    // Buscar cliente por cuit o nombre
+    let cli=clientes.find(c=>c.cuit&&c.cuit===r.cuit);
+    if(!cli) cli=clientes.find(c=>c.nombre.includes(r.cliente)||r.cliente.includes(c.nombre));
+    if(!cli){
+      // Crear cliente nuevo
+      const newCli=await ClientesAPI.crearCliente({empresa_id:empId,nombre:r.cliente,cuit:r.cuit||null,activo:true});
+      cli=newCli;
+      if(newCli) clientes.push(newCli);
+    }
+    if(!cli){skip++;continue;}
+    // Verificar si ya existe la factura
+    const existeArr=await FacturasAPI.getFacturas({empresaId:empId}); const existe=existeArr.find(f=>f.numero_factura===r.numero)||null;
+    if(existe){skip++;continue;}
+    let errFac=null; try{ await FacturasAPI.crearFactura({
+      empresa_id:empId,cliente_id:cli.id,tipo:r.tipo,
+      numero_factura:r.numero,fecha_emision:r.fecha,
+      monto_neto:r.neto,monto_iva:r.iva,monto_total:r.total,
+      estado:'pendiente',
+    }); }catch(e){errFac=e;}
+    if(!errFac) ok++; else skip++;
+  }
+  cerrarModal('modal-import');
+  toast(`Importación completada:\n✓ ${ok} facturas importadas\n⊘ ${skip} omitidas (duplicadas o sin cliente)`, 'success');
+  cargarFacturas();
+}
+
+function cerrarModal(id){ document.getElementById(id).classList.remove('show'); }
+// ── REMITOS EN FACTURA ────────────────────────────────────────
+let _remitosSeleccionados=[];
+let _remitosDisponibles=[];
+let _remitosDetalles={};
+let _itemsNoVinculados=new Set();
+
+async function cargarRemitosParaFactura(){
+  const empId=document.getElementById('nf-empresa').value;
+  const cliId=document.getElementById('nf-cliente').value;
+  const data=await RemitosAPI.getRemitosParaVincular(empId);
+  const dataConParcial=(data||[]).filter(r=>['emitido','aceptado','aceptado_parcial'].includes(r.estado));
+  const filteredData=cliId?dataConParcial.filter(r=>r.cliente_id===cliId):dataConParcial;
+  _remitosDisponibles=filteredData||[];
+  const sel=document.getElementById('nf-remito-sel');
+  if(!sel) return;
+  sel.innerHTML='<option value="">Seleccionar remito...</option>'+
+    _remitosDisponibles
+      .filter(r=>!_remitosSeleccionados.includes(r.id))
+      .map(r=>`<option value="${r.id}">${r.numero_formateado||r.id.slice(0,8)} — ${fmtF(r.fecha)} — ${r.clientes?.nombre||''}${r.estado==='aceptado_parcial'?' (parcial)':''}</option>`)
+      .join('');
+}
+
+async function agregarRemitoAFactura(){
+  const sel=document.getElementById('nf-remito-sel');
+  const id=sel.value;
+  if(!id||_remitosSeleccionados.includes(id)) return;
+  _remitosSeleccionados.push(id);
+  if(!_remitosDetalles[id]){
+    const [items]=await Promise.all([RemitosAPI.getItemsRemito(id)]);
+    const remito=_remitosDisponibles.find(r=>r.id===id);
+    _remitosDetalles[id]={remito,items:items||[]};
+  }
+  renderRemitosSeleccionados();
+  actualizarDiferencia();
+  cargarRemitosParaFactura();
+}
+
+function quitarRemito(id){
+  _remitosSeleccionados=_remitosSeleccionados.filter(r=>r!==id);
+  [..._itemsNoVinculados].forEach(k=>{if(k.startsWith(id+':')) _itemsNoVinculados.delete(k);});
+  renderRemitosSeleccionados();
+  actualizarDiferencia();
+  cargarRemitosParaFactura();
+}
+
+function toggleItemVinculacion(remitoId,itemId,cb){
+  const key=remitoId+':'+itemId;
+  if(cb.checked) _itemsNoVinculados.delete(key);
+  else _itemsNoVinculados.add(key);
+  actualizarDiferencia();
+}
+
+function renderRemitosSeleccionados(){
+  const lista=document.getElementById('nf-remitos-lista');
+  if(!lista) return;
+  const panelDif=document.getElementById('panel-diferencia');
+  if(!_remitosSeleccionados.length){
+    lista.innerHTML='<span style="color:var(--muted);font-size:12px">Sin remitos asociados</span>';
+    if(panelDif) panelDif.style.display='none';
+    return;
+  }
+  lista.innerHTML=_remitosSeleccionados.map(id=>{
+    const rDisp=_remitosDisponibles.find(x=>x.id===id);
+    const rDet=_remitosDetalles[id]?.remito;
+    const label=rDisp?.numero_formateado||rDet?.numero_formateado||rDisp?.numero||rDet?.numero||id.slice(0,8);
+    return`<span style="display:inline-flex;align-items:center;gap:6px;background:rgba(79,142,247,0.13);border:1px solid rgba(79,142,247,0.28);color:var(--blue);padding:3px 10px;border-radius:20px;font-size:12px;font-family:'JetBrains Mono',monospace;font-weight:500">
+      📋 ${label}
+      <button onclick="quitarRemito('${id}')" style="background:none;border:none;color:var(--muted);cursor:pointer;font-size:14px;line-height:1;padding:0">×</button>
+    </span>`;
+  }).join('');
+  if(panelDif) panelDif.style.display='block';
+  renderItemsDetalleRemitos();
+}
+
+function renderItemsDetalleRemitos(){
+  const container=document.getElementById('panel-items-remitos');
+  if(!container) return;
+  let html='';
+  _remitosSeleccionados.forEach(remitoId=>{
+    const det=_remitosDetalles[remitoId];
+    if(!det) return;
+    const r=det.remito;
+    const label=r?.numero_formateado||r?.numero||remitoId.slice(0,8);
+    html+=`<div style="margin-bottom:12px">
+      <div style="font-size:11px;font-weight:600;color:var(--blue);text-transform:uppercase;letter-spacing:0.5px;margin-bottom:6px">
+        📋 ${label} — ${fmtF(r?.fecha)} — ${r?.clientes?.nombre||''}
+      </div>
+      <table style="width:100%;border-collapse:collapse">
+        <thead><tr>
+          <th style="padding:4px 8px;font-size:10px;color:var(--muted);text-align:left;border-bottom:1px solid var(--border)">Vincular</th>
+          <th style="padding:4px 8px;font-size:10px;color:var(--muted);text-align:left;border-bottom:1px solid var(--border)">Ítem</th>
+          <th style="padding:4px 8px;font-size:10px;color:var(--muted);text-align:center;border-bottom:1px solid var(--border)">Cant.</th>
+          <th style="padding:4px 8px;font-size:10px;color:var(--muted);text-align:right;border-bottom:1px solid var(--border)">Precio</th>
+          <th style="padding:4px 8px;font-size:10px;color:var(--muted);text-align:right;border-bottom:1px solid var(--border)">Subtotal</th>
+        </tr></thead>
+        <tbody>`;
+    if(!det.items.length){
+      html+=`<tr><td colspan="5" style="padding:6px 8px;font-size:12px;color:var(--muted);text-align:center">Sin ítems registrados</td></tr>`;
+    } else {
+      det.items.forEach(it=>{
+        const key=remitoId+':'+(it.id||it.descripcion);
+        const excluido=_itemsNoVinculados.has(key);
+        const cant=parseFloat(it.cantidad_num||it.cantidad)||0;
+        const precio=parseFloat(it.precio_unitario)||0;
+        const sub=cant*precio;
+        html+=`<tr style="${excluido?'opacity:0.4;':''}">
+          <td style="padding:5px 8px;text-align:center">
+            <input type="checkbox" ${excluido?'':'checked'}
+              onchange="toggleItemVinculacion('${remitoId}','${it.id||it.descripcion}',this)"
+              style="width:14px;height:14px;cursor:pointer;accent-color:var(--blue)">
+          </td>
+          <td style="padding:5px 8px;font-size:12px">${it.descripcion||'Sin descripción'}</td>
+          <td style="padding:5px 8px;font-size:12px;text-align:center;font-family:'JetBrains Mono',monospace">${cant||'—'}</td>
+          <td style="padding:5px 8px;font-size:12px;text-align:right;font-family:'JetBrains Mono',monospace">${precio?fmt(precio):'—'}</td>
+          <td style="padding:5px 8px;font-size:12px;text-align:right;font-family:'JetBrains Mono',monospace;color:${excluido?'var(--muted)':'var(--orange)'}">${sub?fmt(sub):'—'}</td>
+        </tr>`;
+      });
+    }
+    html+=`</tbody></table></div>`;
+    if(_remitosSeleccionados.indexOf(remitoId)<_remitosSeleccionados.length-1)
+      html+=`<hr style="border:none;border-top:1px solid var(--border);margin:8px 0">`;
+  });
+  container.innerHTML=html||'<div style="color:var(--muted);font-size:12px;padding:8px">Agregá remitos para ver el detalle.</div>';
+}
+
+function actualizarDiferencia(){
+  const elRem=document.getElementById('dif-remitos');
+  const elFac=document.getElementById('dif-factura');
+  const elDif=document.getElementById('dif-valor');
+  if(!elRem) return;
+  let totalRemitos=0;
+  _remitosSeleccionados.forEach(remitoId=>{
+    const det=_remitosDetalles[remitoId];
+    if(!det) return;
+    det.items.forEach(it=>{
+      const key=remitoId+':'+(it.id||it.descripcion);
+      if(_itemsNoVinculados.has(key)) return;
+      const cant=parseFloat(it.cantidad_num||it.cantidad)||0;
+      const precio=parseFloat(it.precio_unitario)||0;
+      totalRemitos+=cant*precio;
+    });
+  });
+  const totalFactura=parseFloat(document.getElementById('nf-total')?.value)||0;
+  const netoFc=parseFloat(document.getElementById('nf-neto')?.value)||0;
+  const ivaFc=parseFloat(document.getElementById('nf-iva')?.value)||0;
+  const pctIva=netoFc>0?ivaFc/netoFc:0.21;
+  const ivaRemitos=totalRemitos*pctIva;
+  const totalConIva=totalRemitos+ivaRemitos;
+
+  elRem.innerHTML=`${fmt(totalRemitos)} <span style="font-size:11px;color:var(--muted)">+ IVA ${fmt(ivaRemitos)}</span> <strong>${fmt(totalConIva)}</strong>`;
+  elFac.textContent=fmt(totalFactura);
+  const diff=totalFactura-totalConIva;
+  elDif.textContent=(diff>=0?'+':'')+fmt(diff);
+  elDif.style.color=Math.abs(diff)<1?'var(--green)':Math.abs(diff)<totalFactura*0.01?'var(--orange)':'var(--red)';
+  renderItemsDetalleRemitos();
+}
+
+// Recargar remitos cuando cambia el cliente
+document.addEventListener('DOMContentLoaded',()=>{
+  const cli=document.getElementById('nf-cliente');
+  if(cli) cli.addEventListener('change',()=>{
+    _remitosSeleccionados=[];
+    _remitosDetalles={};
+    _itemsNoVinculados.clear();
+    renderRemitosSeleccionados();
+    cargarRemitosParaFactura();
+  });
+  const nfTotal=document.getElementById('nf-total');
+  if(nfTotal) nfTotal.addEventListener('input',actualizarDiferencia);
+});
+
+// Leer ?remito=id al cargar la página
+(async()=>{
+  const params=new URLSearchParams(window.location.search);
+  const remitoId=params.get('remito');
+  if(remitoId){
+    const r=await RemitosAPI.getRemitoSimple(remitoId);
+    if(r){
+      _remitosSeleccionados=[remitoId];
+      document.getElementById('nf-empresa').value=r.empresa_id;
+      await cargarClientesPorEmpresa();
+      document.getElementById('nf-cliente').value=r.cliente_id||'';
+      document.getElementById('nf-fecha-emision').value=hoy();
+      document.getElementById('nf-estado').value='pendiente';
+      document.getElementById('modal-titulo').textContent='Nueva factura desde remito';
+      renderRemitosSeleccionados();
+      await cargarRemitosParaFactura();
+      document.getElementById('modal-factura').classList.add('show');
+      window.history.replaceState({},'',window.location.pathname);
+    }
+  }
+})();
+
+// logout() → ahora en ERP.logout() (erp-sidebar.js)
+
+// ── MODAL DETALLE FACTURA ─────────────────────────────────────
+async function abrirDetalleFc(facturaId){
+  document.getElementById('modal-detalle-fc').classList.add('show');
+  document.getElementById('dfc-loading').style.display='flex';
+  document.getElementById('dfc-content').style.display='none';
+
+  try {
+    const fc = await FacturasAPI.getFacturaById(facturaId);
+    if(!fc) throw new Error('Factura no encontrada');
+
+    document.getElementById('dfc-titulo').textContent  = `Factura ${fc.numero_factura||'—'}`;
+    document.getElementById('dfc-cliente').textContent = fc.clientes?.nombre || '—';
+    document.getElementById('dfc-fecha').textContent   = fmtF(fc.fecha_emision);
+    document.getElementById('dfc-estado').innerHTML    = `<span class="estado ${fc.estado}">${fc.estado}</span>`;
+    document.getElementById('dfc-neto').textContent    = fmt(fc.monto_neto||0);
+    document.getElementById('dfc-iva').textContent     = fmt(fc.monto_iva||0);
+    document.getElementById('dfc-total').textContent   = (fc.moneda==='USD'?`US$ ${fmt(fc.monto_total||0).replace('$','')} (≈ ${fmt(fc.monto_total_ars||0)} @ TC ${fc.tipo_cambio})`:fmt(fc.monto_total||0))
+      + (Number(fc.monto_nc_acumulado||0)>0 ? `  ·  NC aplicada: -${fmt(fc.monto_nc_acumulado)}  ·  saldo: ${fmt(Math.max(Number(fc.monto_total||0)-Number(fc.monto_nc_acumulado||0),0))}` : '');
+    document.getElementById('dfc-btn-editar').onclick  = ()=>{ cerrarModal('modal-detalle-fc'); editarFactura(facturaId); };
+
+    const obsEl = document.getElementById('dfc-obs-section');
+    if(fc.observaciones){ obsEl.style.display='block'; document.getElementById('dfc-obs').textContent=fc.observaciones; }
+    else obsEl.style.display='none';
+
+    const remitosIds  = fc.remitos_ids||[];
+    const secRemitos  = document.getElementById('dfc-remitos-section');
+    const secSinRem   = document.getElementById('dfc-sin-remitos');
+    const tbody       = document.getElementById('dfc-items-body');
+    const totalRemEl  = document.getElementById('dfc-total-remitos');
+    const difEl       = document.getElementById('dfc-diferencia');
+
+    if(!remitosIds.length){
+      secRemitos.style.display='none';
+      secSinRem.style.display='block';
+      difEl.textContent='—';
+    } else {
+      secRemitos.style.display='block';
+      secSinRem.style.display='none';
+
+      const detalles = await Promise.all(remitosIds.map(async rid=>{
+        try {
+          const [remito, items] = await Promise.all([RemitosAPI.getRemitoById(rid), RemitosAPI.getItemsRemito(rid)]);
+          return { remito, items: items||[] };
+        } catch(e){ return { remito:{ id:rid, numero_formateado: rid.slice(0,8) }, items:[] }; }
+      }));
+
+      let totalRemitos=0, htmlRows='';
+      detalles.forEach(({ remito, items }, di) => {
+        const nro   = remito?.numero_formateado || remito?.id?.slice(0,8) || '—';
+        const fecha = fmtF(remito?.fecha);
+        if(!items.length){
+          const tv=parseFloat(remito?.total_valorizado)||0;
+          totalRemitos+=tv;
+          htmlRows+=`<tr>
+            <td class="mono" style="font-weight:600;font-size:12px">${nro}</td>
+            <td class="mono" style="font-size:12px">${fecha}</td>
+            <td colspan="3" style="font-size:12px;color:var(--muted)">Sin ítems detallados</td>
+            <td style="text-align:right;font-family:'JetBrains Mono',monospace;font-size:12px;color:var(--orange)">${tv?fmt(tv):'—'}</td>
+          </tr>`;
+        } else {
+          items.forEach((it,i)=>{
+            const cant=parseFloat(it.cantidad_num||it.cantidad)||0;
+            const precio=parseFloat(it.precio_unitario)||0;
+            const sub=cant*precio;
+            totalRemitos+=sub;
+            htmlRows+=`<tr>
+              <td class="mono" style="font-weight:600;font-size:12px">${i===0?nro:''}</td>
+              <td class="mono" style="font-size:12px">${i===0?fecha:''}</td>
+              <td style="font-size:12px">${it.descripcion||'—'}</td>
+              <td style="text-align:center;font-family:'JetBrains Mono',monospace;font-size:12px">${cant||'—'}</td>
+              <td style="text-align:right;font-family:'JetBrains Mono',monospace;font-size:12px">${precio?fmt(precio):'—'}</td>
+              <td style="text-align:right;font-family:'JetBrains Mono',monospace;font-size:12px;color:var(--orange)">${sub?fmt(sub):'—'}</td>
+            </tr>`;
+          });
+        }
+        if(di < detalles.length-1)
+          htmlRows+=`<tr><td colspan="6" style="padding:0;border-bottom:2px solid var(--border)"></td></tr>`;
+      });
+
+      tbody.innerHTML=htmlRows;
+
+      // Calcular IVA: usar el % real de la factura si hay neto, sino 21% por defecto
+      const netoFc = fc.monto_neto || 0;
+      const ivaFc  = fc.monto_iva  || 0;
+      const pctIva = netoFc > 0 ? ivaFc / netoFc : 0.21;
+      const ivaRemitos = totalRemitos * pctIva;
+      const totalConIva = totalRemitos + ivaRemitos;
+
+      totalRemEl.innerHTML =
+        `<span style="color:var(--muted);font-size:11px">Neto </span>${fmt(totalRemitos)} ` +
+        `<span style="color:var(--muted);font-size:11px">+ IVA (${Math.round(pctIva*100)}%) </span>` +
+        `<span style="color:#4f8ef7">${fmt(ivaRemitos)}</span> ` +
+        `<strong style="margin-left:4px">${fmt(totalConIva)}</strong>`;
+
+      const diff=(fc.monto_total||0)-totalConIva;
+      difEl.textContent=(diff>=0?'+':'')+fmt(diff);
+      difEl.style.color=Math.abs(diff)<1?'var(--green)':Math.abs(diff)<fc.monto_total*0.01?'var(--orange)':'var(--red)';
+    }
+
+    document.getElementById('dfc-loading').style.display='none';
+    document.getElementById('dfc-content').style.display='block';
+  } catch(e){
+    manejarError(e,'cargar detalle de factura');
+    cerrarModal('modal-detalle-fc');
+  }
+}
+
+init();
+
+// ══════════════════════════════════════════════════════════════
+// CUENTA CORRIENTE POR CLIENTE
+// ══════════════════════════════════════════════════════════════
+let _ccClienteData=null; // último cliente cargado, para exportar
+
+async function cargarCuentaCorriente(){
+  const cont=document.getElementById('contenido');
+  const empId=document.getElementById('cc-empresa').value;
+  const cliId=document.getElementById('cc-cliente').value;
+
+  if(!empId){
+    cont.innerHTML='<div class="empty">Elegí una empresa para empezar.</div>';
+    return;
+  }
+  if(!cliId){
+    cont.innerHTML='<div class="empty">Elegí un cliente para ver su cuenta corriente.</div>';
+    return;
+  }
+
+  cont.innerHTML='<div class="spinner-wrap"><div class="spinner"></div>Cargando cuenta corriente...</div>';
+
+  const [facturas, remitosPend, cliente] = await Promise.all([
+    FacturasAPI.getFacturas({empresaId:empId, clienteId:cliId}),
+    RemitosAPI.getRemitos({empresaId:empId, clienteId:cliId, estados:['emitido','aceptado'], sinFactura:true}),
+    ClientesAPI.getClienteById(cliId),
+  ]);
+
+  const facturasReales=(facturas||[]).filter(f=>f.tipo!=='NC'&&f.tipo!=='ND');
+  const notasCredito=(facturas||[]).filter(f=>f.tipo==='NC');
+  const notasDebito=(facturas||[]).filter(f=>f.tipo==='ND');
+  const remitosPendFiltrados=(remitosPend||[]).filter(r=>r.tipo!=='interno');
+
+  // Cobros: uno por cada factura real (cruzamos por factura_id, la API no filtra cobros por cliente directamente)
+  const facturaIds=facturasReales.map(f=>f.id);
+  let cobros=[];
+  if(facturaIds.length){
+    const todosCobros=await FacturasAPI.getCobros({empresaId:empId});
+    cobros=(todosCobros||[]).filter(c=>facturaIds.includes(c.factura_id));
+  }
+
+  // Mapa numero_factura por id, para referenciar NC y cobros
+  const numeroPorId={};
+  facturasReales.forEach(f=>{ numeroPorId[f.id]=f.numero_factura; });
+
+  // ── SALDO REAL — la fuente de verdad es el estado actual de cada factura,
+  // NO si existe un registro de cobro cargado. Para todo lo anterior a que
+  // empezamos a usar el sistema (marzo/abril 2026) no hay comprobante de
+  // cobro guardado aunque esté pagado — por eso NO podemos calcular el saldo
+  // sumando cobros; hay que confiar en el estado. Siempre en pesos reales,
+  // aunque la factura esté cargada en USD (monto_total_ars ya lo convierte).
+  //   - estado='cobrada' o 'anulada' → ya está saldada, no suma
+  //   - estado='pendiente' o 'anulada_parcial' → suma el saldo neto (monto - NC), en $
+  const saldoReal = facturasReales
+    .filter(f=>f.estado!=='cobrada'&&f.estado!=='anulada')
+    .reduce((s,f)=>{
+      const bruto=Number(f.monto_total||0);
+      const brutoArs=Number(f.monto_total_ars||f.monto_total||0);
+      const acum=Number(f.monto_nc_acumulado||0);
+      const acumArs=bruto?brutoArs*(acum/bruto):0;
+      return s+(brutoArs-acumArs);
+    }, 0);
+
+  // ── Movimientos cronológicos — quedan como historial/auditoría, no como
+  // fuente del saldo (ver saldoReal arriba).
+  const movimientos=[];
+  facturasReales.forEach(f=>{
+    movimientos.push({
+      fecha:f.fecha_emision, tipo:'factura', numero:f.numero_factura,
+      detalle:`Factura ${f.tipo}`, debe:Number(f.monto_total||0), haber:0,
+      estado:f.estado,
+    });
+  });
+  notasCredito.forEach(nc=>{
+    movimientos.push({
+      fecha:nc.fecha_emision, tipo:'nc', numero:nc.numero_factura,
+      detalle:`NC — cancela ${numeroPorId[nc.factura_origen_id]||'factura'}`,
+      debe:0, haber:Number(nc.monto_total||0),
+    });
+  });
+  notasDebito.forEach(nd=>{
+    movimientos.push({
+      fecha:nd.fecha_emision, tipo:'nd', numero:nd.numero_factura,
+      detalle:`ND — sobre ${numeroPorId[nd.factura_origen_id]||'factura'}`,
+      debe:Number(nd.monto_total||0), haber:0,
+    });
+  });
+  cobros.forEach(c=>{
+    const medio=c.metodo_pago||'—';
+    movimientos.push({
+      fecha:c.fecha, tipo:'cobro', numero:numeroPorId[c.factura_id]||'—',
+      detalle:`Cobro (${medio}${c.numero_cheque?' N° '+c.numero_cheque:''})`,
+      debe:0, haber:Number(c.monto||0),
+    });
+  });
+
+  movimientos.sort((a,b)=>(a.fecha||'').localeCompare(b.fecha||''));
+
+  // Filtro de fecha: acota qué filas del HISTORIAL se muestran. El saldo
+  // grande de arriba (saldoReal) NO depende de este filtro ni de esta
+  // lista — sale directo del estado actual de cada factura.
+  const fDesde=document.getElementById('cc-fecha-desde')?.value||'';
+  const fHasta=document.getElementById('cc-fecha-hasta')?.value||'';
+  let movimientosFiltrados=movimientos.filter(m=>
+    (!fDesde || (m.fecha||'')>=fDesde) && (!fHasta || (m.fecha||'')<=fHasta)
+  );
+  // Default: más nuevo arriba, más viejo abajo (si el usuario ya clickeó el
+  // header de Fecha, se respeta lo que haya elegido)
+  if(!_ordenTablas['cuenta-corriente']) _ordenTablas['cuenta-corriente']={campo:'fecha',dir:'desc'};
+  movimientosFiltrados=aplicarOrden('cuenta-corriente', movimientosFiltrados, { fecha: m=>m.fecha||'' });
+
+  const totalFacturado=facturasReales.reduce((s,f)=>s+Number(f.monto_total_ars||f.monto_total||0),0);
+  const totalNC=notasCredito.reduce((s,f)=>s+Number(f.monto_total_ars||f.monto_total||0),0);
+  const totalCobrado=cobros.reduce((s,c)=>s+Number(c.monto||0),0);
+  const totalRemitosPend=remitosPendFiltrados.reduce((s,r)=>s+Number(r.total_valorizado||0),0);
+  const saldoFinal=saldoReal;
+
+  const hayFiltroFecha=!!(fDesde||fHasta);
+  _ccClienteData={cliente, empId, movimientos:movimientosFiltrados, remitosPendFiltrados, saldoFinal, totalFacturado, totalNC, totalCobrado, totalRemitosPend, hayFiltroFecha};
+
+  cont.innerHTML=`
+    <div style="padding:20px 24px;border-bottom:1px solid var(--border);display:flex;justify-content:space-between;align-items:flex-start;flex-wrap:wrap;gap:16px">
+      <div>
+        <div style="font-size:11px;color:var(--muted);text-transform:uppercase;letter-spacing:0.6px;margin-bottom:4px">Saldo real — ${cliente?.nombre||'—'}</div>
+        <div style="font-size:32px;font-weight:600;font-family:'DM Mono',monospace;color:${saldoFinal>0?'var(--orange)':saldoFinal<0?'var(--green)':'var(--text)'}">${fmt(Math.abs(saldoFinal))}</div>
+        <div style="font-size:12px;color:var(--muted);margin-top:2px">${saldoFinal>0?'A favor de la empresa (el cliente debe)':saldoFinal<0?'A favor del cliente':'Cuenta saldada'}</div>
+        <div style="font-size:11px;color:var(--muted);margin-top:6px">Calculado sobre facturas con estado <strong>pendiente</strong> o <strong>anulada parcial (NC)</strong> hoy — no depende de si hay un cobro cargado, así que también es correcto para lo anterior a que empezaron a usar el sistema.</div>
+        ${hayFiltroFecha?'<div style="font-size:11px;color:var(--blue);margin-top:6px">📅 El historial de abajo está filtrado por fecha — el saldo de arriba no cambia con este filtro</div>':''}
+      </div>
+      <div style="display:flex;gap:10px;flex-wrap:wrap">
+        <div style="background:var(--bg3);border-radius:10px;padding:10px 16px;min-width:130px">
+          <div style="font-size:10px;color:var(--muted);text-transform:uppercase">Facturado</div>
+          <div style="font-family:'DM Mono',monospace;font-size:14px;font-weight:600">${fmt(totalFacturado)}</div>
+        </div>
+        <div style="background:var(--bg3);border-radius:10px;padding:10px 16px;min-width:130px">
+          <div style="font-size:10px;color:var(--muted);text-transform:uppercase">Cobrado (con registro)</div>
+          <div style="font-family:'DM Mono',monospace;font-size:14px;font-weight:600;color:var(--green)">${fmt(totalCobrado)}</div>
+        </div>
+        <div style="background:var(--bg3);border-radius:10px;padding:10px 16px;min-width:130px">
+          <div style="font-size:10px;color:var(--muted);text-transform:uppercase">NC aplicadas</div>
+          <div style="font-family:'DM Mono',monospace;font-size:14px;font-weight:600;color:var(--red)">${fmt(totalNC)}</div>
+        </div>
+        <div style="background:rgba(20,184,166,0.1);border:1px solid rgba(20,184,166,0.25);border-radius:10px;padding:10px 16px;min-width:130px">
+          <div style="font-size:10px;color:var(--teal);text-transform:uppercase">Remitos pend. (a favor)</div>
+          <div style="font-family:'DM Mono',monospace;font-size:14px;font-weight:600;color:var(--teal)">${fmt(totalRemitosPend)}</div>
+        </div>
+        <button class="btn btn-primary" style="align-self:center" onclick="exportarCuentaCorrientePDF()">📄 Exportar PDF</button>
+      </div>
+    </div>
+
+    <div style="padding:10px 24px;font-size:11px;color:var(--muted);border-bottom:1px solid var(--border)">
+      Historial de movimientos (auditoría) — el saldo real es el de arriba, esta lista no acumula fila por fila porque los cobros previos a marzo/abril 2026 no tienen registro cargado.
+    </div>
+    <table style="width:100%">
+      <thead><tr>
+        <th onclick="ordenarPor('cuenta-corriente','fecha',cargarCuentaCorriente)" style="cursor:pointer;user-select:none">Fecha ${flechaOrden('cuenta-corriente','fecha')}</th><th>Tipo</th><th>Comprobante</th><th>Detalle</th><th>Estado</th>
+        <th style="text-align:right">Debe</th><th style="text-align:right">Haber</th>
+      </tr></thead>
+      <tbody>
+        ${movimientosFiltrados.length?movimientosFiltrados.map(m=>`
+          <tr>
+            <td class="mono">${fmtF(m.fecha)}</td>
+            <td><span class="estado ${m.tipo==='factura'?'pendiente':m.tipo==='cobro'?'cobrada':'anulada'}">${m.tipo}</span></td>
+            <td class="mono">${m.numero}</td>
+            <td style="font-size:12.5px;color:var(--muted)">${m.detalle}</td>
+            <td style="font-size:12px;color:var(--muted)">${m.estado||'—'}</td>
+            <td class="mono" style="text-align:right">${m.debe?fmt(m.debe):'—'}</td>
+            <td class="mono" style="text-align:right;color:var(--green)">${m.haber?fmt(m.haber):'—'}</td>
+          </tr>`).join(''):'<tr><td colspan="7" style="text-align:center;color:var(--muted);padding:30px">Sin movimientos en este rango de fechas.</td></tr>'}
+      </tbody>
+    </table>
+
+    ${remitosPendFiltrados.length?`
+    <div style="padding:16px 24px;border-top:1px solid var(--border)">
+      <div style="font-size:12px;color:var(--teal);text-transform:uppercase;letter-spacing:0.6px;margin-bottom:10px;font-weight:500">
+        Remitos pendientes de facturar — no forman parte del saldo (todavía no son deuda exigible)
+      </div>
+      <table style="width:100%">
+        <thead><tr><th>Fecha</th><th>N° Remito</th><th style="text-align:right">Valorizado</th></tr></thead>
+        <tbody>
+          ${remitosPendFiltrados.map(r=>`
+            <tr>
+              <td class="mono">${fmtF(r.fecha)}</td>
+              <td class="mono">${r.numero_formateado||'—'}</td>
+              <td class="mono" style="text-align:right">${r.total_valorizado?fmt(r.total_valorizado):'—'}</td>
+            </tr>`).join('')}
+        </tbody>
+      </table>
+    </div>`:''}
+  `;
+}
+
+async function cargarClientesCC(){
+  const empId=document.getElementById('cc-empresa').value;
+  const sel=document.getElementById('cc-cliente');
+  sel.innerHTML='<option value="">— Elegir cliente —</option>';
+  document.getElementById('contenido').innerHTML='<div class="empty">Elegí un cliente para ver su cuenta corriente.</div>';
+  if(!empId) return;
+  const clientes=await ClientesAPI.getClientesSelect(empId);
+  sel.innerHTML='<option value="">— Elegir cliente —</option>'+
+    (clientes||[]).map(c=>`<option value="${c.id}">${c.nombre}</option>`).join('');
+}
+
+async function exportarCuentaCorrientePDF(){
+  if(!_ccClienteData){ toast('Elegí un cliente primero.','warn'); return; }
+  if(!window.jspdf||!window.jspdf.jsPDF){ toast('Librería PDF no cargada. Recargá la página.','error'); return; }
+
+  const {cliente, movimientos, remitosPendFiltrados, saldoFinal, totalFacturado, totalCobrado, totalNC, totalRemitosPend, hayFiltroFecha} = _ccClienteData;
+
+  const { jsPDF } = window.jspdf;
+  const doc = new jsPDF({ format:'a4', unit:'mm' });
+  const L=12, R=198, W=186;
+  let y=15;
+  const chequearSalto=(alt)=>{ if(y+alt>282){ doc.addPage(); y=15; } };
+
+  doc.setFont('helvetica','bold'); doc.setFontSize(14);
+  doc.text('Cuenta corriente', L, y);
+  y+=6;
+  doc.setFont('helvetica','normal'); doc.setFontSize(9);
+  doc.text(`Cliente: ${cliente?.nombre||'—'}`, L, y);
+  y+=5;
+  doc.text(`Fecha de emisión: ${new Date().toLocaleDateString('es-AR')}`, L, y);
+  y+=5;
+  if(hayFiltroFecha){
+    const fD=document.getElementById('cc-fecha-desde')?.value;
+    const fH=document.getElementById('cc-fecha-hasta')?.value;
+    doc.text(`Movimientos filtrados: ${fD?fmtF(fD):'inicio'} a ${fH?fmtF(fH):'hoy'} (el saldo es el total real de la cuenta)`, L, y);
+    y+=5;
+  }
+  y+=3;
+  doc.setDrawColor(200,200,200); doc.line(L,y,R,y);
+  y+=8;
+
+  doc.setFillColor(saldoFinal>0?245:16, saldoFinal>0?158:185, saldoFinal>0?11:129);
+  doc.roundedRect(L,y,W,14,1.5,1.5,'F');
+  doc.setTextColor(255,255,255); doc.setFont('helvetica','bold'); doc.setFontSize(11);
+  doc.text(saldoFinal>0?'Saldo real a favor de la empresa':saldoFinal<0?'Saldo a favor del cliente':'Cuenta saldada', L+4, y+6);
+  doc.setFontSize(13);
+  doc.text(fmt(Math.abs(saldoFinal)), R-4, y+9.5, {align:'right'});
+  doc.setTextColor(0,0,0);
+  y+=17;
+  doc.setFont('helvetica','italic'); doc.setFontSize(7.5); doc.setTextColor(120,120,120);
+  doc.text('Calculado sobre facturas con estado pendiente/anulada parcial hoy — no depende de tener el cobro cargado.', L, y);
+  doc.setTextColor(0,0,0);
+  y+=7;
+
+  doc.setFont('helvetica','normal'); doc.setFontSize(8.5); doc.setTextColor(90,90,90);
+  doc.text(`Facturado: ${fmt(totalFacturado)}   ·   Cobrado (con registro): ${fmt(totalCobrado)}   ·   NC aplicadas: ${fmt(totalNC)}   ·   Remitos pend. (a favor): ${fmt(totalRemitosPend)}`, L, y);
+  doc.setTextColor(0,0,0);
+  y+=9;
+
+  doc.setFont('helvetica','bold'); doc.setFontSize(9); doc.setTextColor(90,90,90);
+  doc.text('Historial de movimientos (auditoría) — el saldo real es el de arriba', L, y);
+  doc.setTextColor(0,0,0);
+  y+=6;
+
+  doc.setFont('helvetica','bold'); doc.setFontSize(8); doc.setFillColor(240,240,240);
+  doc.rect(L,y,W,6,'F');
+  doc.text('Fecha', L+2, y+4);
+  doc.text('Comprobante', L+26, y+4);
+  doc.text('Detalle', L+62, y+4);
+  doc.text('Estado', L+128, y+4);
+  doc.text('Debe', L+156, y+4, {align:'right'});
+  doc.text('Haber', R-2, y+4, {align:'right'});
+  y+=8;
+
+  doc.setFont('helvetica','normal'); doc.setFontSize(8);
+  movimientos.forEach(m=>{
+    chequearSalto(6);
+    doc.text(fmtF(m.fecha), L+2, y);
+    doc.text(String(m.numero||'—'), L+26, y);
+    const detLines=doc.splitTextToSize(m.detalle||'', 62);
+    doc.text(detLines[0]||'', L+62, y);
+    doc.setFontSize(7); doc.setTextColor(110,110,110);
+    doc.text(m.estado||'—', L+128, y);
+    doc.setFontSize(8); doc.setTextColor(0,0,0);
+    doc.text(m.debe?fmt(m.debe):'—', L+156, y, {align:'right'});
+    doc.setTextColor(16,150,100);
+    doc.text(m.haber?fmt(m.haber):'—', R-2, y, {align:'right'});
+    doc.setTextColor(0,0,0);
+    y+=5;
+  });
+
+  if(remitosPendFiltrados.length){
+    y+=4; chequearSalto(10);
+    doc.setFont('helvetica','bold'); doc.setFontSize(9); doc.setTextColor(20,150,140);
+    doc.text('Remitos pendientes de facturar (no incluidos en el saldo)', L, y);
+    doc.setTextColor(0,0,0);
+    y+=6;
+    doc.setFont('helvetica','normal'); doc.setFontSize(8);
+    remitosPendFiltrados.forEach(r=>{
+      chequearSalto(5);
+      doc.text(fmtF(r.fecha), L+2, y);
+      doc.text(r.numero_formateado||'—', L+28, y);
+      doc.text(r.total_valorizado?fmt(r.total_valorizado):'—', R-2, y, {align:'right'});
+      y+=5;
+    });
+  }
+
+  const totalPaginas=doc.internal.getNumberOfPages();
+  for(let p=1;p<=totalPaginas;p++){
+    doc.setPage(p);
+    doc.setFont('helvetica','normal'); doc.setFontSize(7.5); doc.setTextColor(140,140,140);
+    doc.text(`Página ${p} de ${totalPaginas}`, R, 290, {align:'right'});
+  }
+
+  const nombreArchivo=`cuenta-corriente-${(cliente?.nombre||'cliente').toLowerCase().replace(/[^a-z0-9]+/g,'-')}-${new Date().toISOString().slice(0,10)}.pdf`;
+  doc.save(nombreArchivo);
+}
+
+</script>
+<!-- MODAL DETALLE FACTURA -->
+<div class="modal-overlay" id="modal-detalle-fc">
+  <div class="modal" style="max-width:720px;width:96vw">
+    <div style="display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:20px">
+      <div>
+        <h3 style="margin-bottom:4px" id="dfc-titulo">Detalle de factura</h3>
+        <div style="font-size:13px;color:var(--muted)">
+          Cliente: <strong id="dfc-cliente" style="color:var(--text-soft)">—</strong>
+          &nbsp;·&nbsp; Fecha: <strong id="dfc-fecha" style="color:var(--text-soft)">—</strong>
+          &nbsp;·&nbsp; Estado: <span id="dfc-estado"></span>
+        </div>
+      </div>
+      <button class="btn btn-ghost btn-sm" onclick="cerrarModal('modal-detalle-fc')">✕</button>
+    </div>
+
+    <div id="dfc-loading" class="spinner-wrap" style="display:none"><div class="spinner"></div>Cargando...</div>
+
+    <div id="dfc-content" style="display:none">
+      <!-- Montos principales -->
+      <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:10px;margin-bottom:20px">
+        <div style="background:var(--bg3);border-radius:10px;padding:14px 16px;text-align:center">
+          <div style="font-size:11px;color:var(--muted);text-transform:uppercase;letter-spacing:0.8px;margin-bottom:6px">Neto</div>
+          <div id="dfc-neto" style="font-family:'JetBrains Mono',monospace;font-size:16px;font-weight:700;color:var(--text)">—</div>
+        </div>
+        <div style="background:var(--bg3);border-radius:10px;padding:14px 16px;text-align:center">
+          <div style="font-size:11px;color:var(--muted);text-transform:uppercase;letter-spacing:0.8px;margin-bottom:6px">IVA</div>
+          <div id="dfc-iva" style="font-family:'JetBrains Mono',monospace;font-size:16px;font-weight:700;color:var(--muted)">—</div>
+        </div>
+        <div style="background:rgba(79,142,247,0.1);border:1px solid rgba(79,142,247,0.2);border-radius:10px;padding:14px 16px;text-align:center">
+          <div style="font-size:11px;color:var(--muted);text-transform:uppercase;letter-spacing:0.8px;margin-bottom:6px">Total factura</div>
+          <div id="dfc-total" style="font-family:'JetBrains Mono',monospace;font-size:18px;font-weight:700;color:var(--blue)">—</div>
+        </div>
+      </div>
+
+      <!-- Remitos asociados -->
+      <div id="dfc-remitos-section" style="display:none">
+        <div style="font-size:11px;font-weight:600;color:var(--muted);text-transform:uppercase;letter-spacing:0.9px;margin-bottom:10px">Remitos vinculados</div>
+        <div style="overflow-x:auto;max-height:320px;overflow-y:auto;border:1px solid var(--border);border-radius:10px">
+          <table>
+            <thead><tr>
+              <th>Remito</th><th>Fecha</th><th>Ítem</th>
+              <th style="text-align:center">Cant.</th>
+              <th style="text-align:right">Precio unit.</th>
+              <th style="text-align:right">Subtotal</th>
+            </tr></thead>
+            <tbody id="dfc-items-body"></tbody>
+            <tfoot>
+              <tr style="background:var(--bg3)">
+                <td colspan="5" style="padding:10px 16px;font-size:12px;font-weight:600;text-align:right;color:var(--muted)">Total remitos</td>
+                <td style="padding:10px 16px;font-family:'JetBrains Mono',monospace;font-size:14px;font-weight:700;color:var(--orange);text-align:right" id="dfc-total-remitos">—</td>
+              </tr>
+            </tfoot>
+          </table>
+        </div>
+
+        <!-- Diferencia -->
+        <div style="margin-top:12px;padding:12px 16px;border-radius:10px;background:var(--bg3);display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px">
+          <span style="font-size:12px;color:var(--muted)">Diferencia (Factura − Remitos)</span>
+          <span id="dfc-diferencia" style="font-family:'JetBrains Mono',monospace;font-size:16px;font-weight:700">—</span>
+        </div>
+      </div>
+
+      <!-- Sin remitos -->
+      <div id="dfc-sin-remitos" style="display:none;padding:20px;text-align:center;color:var(--muted);font-size:13px;border:1px solid var(--border);border-radius:10px">
+        Esta factura no tiene remitos asociados.
+      </div>
+
+      <!-- Observaciones -->
+      <div id="dfc-obs-section" style="display:none;margin-top:14px">
+        <div style="font-size:11px;font-weight:600;color:var(--muted);text-transform:uppercase;letter-spacing:0.9px;margin-bottom:6px">Observaciones</div>
+        <div id="dfc-obs" style="font-size:13px;color:var(--text-soft);padding:10px 14px;background:var(--bg3);border-radius:8px"></div>
+      </div>
+    </div>
+
+    <div class="modal-footer">
+      <button class="btn btn-ghost" onclick="cerrarModal('modal-detalle-fc')">Cerrar</button>
+      <button class="btn btn-ghost" id="dfc-btn-editar" onclick="">Editar factura →</button>
+    </div>
+  </div>
+</div>
+
+

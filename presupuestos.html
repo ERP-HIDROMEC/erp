@@ -1,0 +1,959 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Hidromec ERP — Presupuestos</title>
+<link rel="stylesheet" href="erp-layout.css">
+<link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@300;400;500;600&family=DM+Mono:wght@400;500&display=swap" rel="stylesheet">
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+<script src="erp-utils.js"></script>
+<script src="erp-sidebar.js"></script>
+<script src="empresas.api.js"></script>
+<script src="clientes.api.js"></script>
+<script src="proyectos.api.js"></script>
+<script src="empleados.api.js"></script>
+<script src="contratos.api.js"></script>
+<script src="remitos.api.js"></script>
+<script src="presupuestos.api.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+<style>
+  .btn-warning{background:rgba(245,158,11,0.15);color:var(--orange);border:1px solid rgba(245,158,11,0.2);}
+  .kpi-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:14px;margin-bottom:20px;}
+  .kpi-card{background:var(--bg2);border:1px solid var(--border);border-radius:12px;padding:18px 20px;position:relative;overflow:hidden;}
+  .kpi-card::before{content:'';position:absolute;top:0;left:0;right:0;height:3px;}
+  .kpi-card.blue::before{background:var(--blue);}
+  .kpi-card.green::before{background:var(--green);}
+  .kpi-card.orange::before{background:var(--orange);}
+  .kpi-card.red::before{background:var(--red);}
+  .kpi-label{font-size:11px;color:var(--muted);text-transform:uppercase;letter-spacing:0.8px;margin-bottom:8px;}
+  .kpi-value{font-size:20px;font-weight:600;font-family:'DM Mono',monospace;}
+  .estado.borrador{background:rgba(122,128,153,0.15);color:var(--muted);}
+  .estado.enviado{background:rgba(59,130,246,0.15);color:var(--blue);}
+  .estado.aprobado{background:rgba(16,185,129,0.15);color:var(--green);}
+  .estado.rechazado{background:rgba(239,68,68,0.15);color:var(--red);}
+  .modal-sub{font-size:13px;color:var(--muted);margin-bottom:16px;}
+  .items-table{width:100%;border-collapse:collapse;margin-top:8px;}
+  .items-table th{padding:7px 10px;font-size:11px;color:var(--muted);text-transform:uppercase;letter-spacing:0.7px;border-bottom:1px solid var(--border);background:var(--bg3);text-align:left;}
+  .items-table td{padding:6px 4px;border-bottom:1px solid var(--border);}
+  .items-table input{width:100%;padding:6px 8px;background:var(--bg2);border:1px solid var(--border);border-radius:6px;color:var(--text);font-size:13px;font-family:'DM Sans',sans-serif;outline:none;}
+  .items-table input:focus{border-color:var(--blue);}
+  .items-table input[readonly]{background:var(--bg3);color:var(--muted);}
+  .total-bar{display:flex;justify-content:flex-end;align-items:center;gap:24px;padding:12px 4px;border-top:2px solid var(--border);margin-top:4px;}
+  .pipeline{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:16px;}
+  .pipe{background:var(--bg2);border:1px solid var(--border);border-radius:10px;padding:8px 12px;cursor:pointer;min-width:112px;flex:1;}
+  .pipe:hover{border-color:var(--muted);}
+  .pipe.activo{outline:2px solid var(--blue);outline-offset:-1px;}
+  .pipe .l{font-size:10px;color:var(--muted);text-transform:uppercase;letter-spacing:.6px;}
+  .pipe .n{font-family:'DM Mono',monospace;font-size:18px;font-weight:600;margin:2px 0;}
+  .pipe .m{font-size:11px;color:var(--muted);font-family:'DM Mono',monospace;line-height:1.4;}
+  .cel-in{background:transparent;border:1px solid transparent;border-radius:6px;padding:4px 6px;color:var(--text);font-size:12px;font-family:inherit;}
+  .cel-in:hover{border-color:var(--border);}
+  .cel-in:focus{border-color:var(--blue);background:var(--bg3);outline:none;}
+  .sel-estado{border-radius:20px;padding:4px 8px;font-size:11px;font-weight:500;border:1px solid transparent;cursor:pointer;font-family:inherit;}
+  .vencida{color:var(--red)!important;font-weight:600;}
+  .avance-bar{height:4px;background:var(--bg3);border-radius:2px;margin-top:3px;overflow:hidden;width:64px;}
+  .avance-bar>div{height:100%;background:var(--green);}
+  tr.fila-pres td{vertical-align:top;}
+  .trabajo-cell{min-width:220px;max-width:340px;}
+  .trabajo-cell .t{font-size:13px;}
+  .trabajo-cell .d{font-size:11px;color:var(--muted);margin-top:2px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;}
+  .live{font-size:11px;color:var(--muted);display:flex;align-items:center;gap:6px;}
+  .live i{width:8px;height:8px;border-radius:50%;background:var(--green);display:inline-block;}
+  @media(max-width:768px){.main{margin-left:0;padding:16px;}.kpi-grid{grid-template-columns:repeat(2,1fr);}.form-row{grid-template-columns:1fr;}}
+</style>
+</head>
+<body>
+<div id="overlay" class="overlay" onclick="ERP.closeSidebar()"></div>
+<div id="sidebar-root"></div>
+
+<main class="main">
+  <div class="page-header">
+    <h2>Presupuestos</h2>
+    <button class="btn btn-primary" onclick="abrirNuevo()">+ Nuevo presupuesto</button>
+  </div>
+
+  <div class="filtros">
+    <select id="f-empresa" onchange="renderPresupuestos()">
+      <option value="">Todas las empresas</option>
+      <option value="a1000000-0000-0000-0000-000000000001">Hidromec</option>
+      <option value="a2000000-0000-0000-0000-000000000002">Placemem</option>
+    </select>
+    <select id="f-estado" onchange="renderPresupuestos()">
+      <option value="abiertas">Abiertas (sin facturar ni rechazar)</option>
+      <option value="">Todos los estados</option>
+      <option value="borrador">Borrador</option>
+      <option value="cotizada">Cotizada</option>
+      <option value="confirmada">Confirmada</option>
+      <option value="aprobada">Aprobada</option>
+      <option value="en_produccion">En producción</option>
+      <option value="terminada">Terminada</option>
+      <option value="entregada">Entregada</option>
+      <option value="facturada">Facturada</option>
+      <option value="rechazada">Rechazada</option>
+      <option value="vencidas">Entregas vencidas</option>
+    </select>
+    <select id="f-moneda" onchange="renderPresupuestos()">
+      <option value="">ARS y USD</option>
+      <option value="ARS">Solo ARS</option>
+      <option value="USD">Solo USD</option>
+    </select>
+    <input type="date" id="f-desde" onchange="renderPresupuestos()" title="Fecha desde">
+    <input type="date" id="f-hasta" onchange="renderPresupuestos()" title="Fecha hasta">
+    <input type="text" id="f-buscar" placeholder="N°, cliente, trabajo, OC, responsable..." oninput="clearTimeout(window._tB);window._tB=setTimeout(renderPresupuestos,250)" style="min-width:240px">
+    <button class="btn btn-ghost btn-sm" onclick="limpiarFiltros()">Limpiar</button>
+    <button class="btn btn-ghost btn-sm" onclick="exportarExcel()">Exportar Excel</button>
+    <span class="live" id="live" style="display:none" title="Los cambios de otros usuarios (o de Claude) aparecen solos"><i></i>En vivo</span>
+  </div>
+
+  <div class="pipeline" id="pipeline"></div>
+  <div class="kpi-grid" id="kpis"></div>
+
+  <div class="panel">
+    <div id="contenido"><div class="spinner-wrap"><div class="spinner"></div>Cargando...</div></div>
+  </div>
+</main>
+
+<!-- MODAL PRESUPUESTO -->
+<div class="modal-overlay" id="modal-pres">
+  <div class="modal" style="max-width:780px">
+    <h3 id="pres-titulo">Nuevo presupuesto</h3>
+
+    <div class="form-row">
+      <div class="form-group">
+        <label>Empresa</label>
+        <select id="np-empresa" onchange="cargarDatosModal()">
+          <option value="a1000000-0000-0000-0000-000000000001">Hidromec</option>
+          <option value="a2000000-0000-0000-0000-000000000002">Placemem</option>
+        </select>
+      </div>
+      <div class="form-group">
+        <label>Cliente</label>
+        <select id="np-cliente" onchange="cargarContratosCliente()"></select>
+      </div>
+    </div>
+    <div class="form-row">
+      <div class="form-group">
+        <label>Contrato (para cargar items)</label>
+        <select id="np-contrato" onchange="cargarItemsContrato()">
+          <option value="">Sin contrato</option>
+        </select>
+      </div>
+      <div class="form-group">
+        <label>N° cotización</label>
+        <input type="text" id="np-numero" placeholder="2285/2026">
+      </div>
+    </div>
+    <div class="form-row full">
+      <div class="form-group">
+        <label>Trabajo (título)</label>
+        <input type="text" id="np-descripcion" placeholder="Ej: Carro de transporte inox 304 con ruedas de nylon">
+      </div>
+    </div>
+    <div class="form-row full">
+      <div class="form-group">
+        <label>Detalle / alcance técnico</label>
+        <textarea id="np-detalle" placeholder="Medidas, materiales, qué incluye y qué no..."></textarea>
+      </div>
+    </div>
+    <div class="form-row">
+      <div class="form-group">
+        <label>Orden de compra cliente (opcional)</label>
+        <input type="text" id="np-oc" placeholder="CM- 6700352427">
+      </div>
+      <div class="form-group">
+        <label>Responsable</label>
+        <input type="text" id="np-responsable" placeholder="Quién lleva el trabajo">
+      </div>
+    </div>
+
+    <!-- ITEMS -->
+    <div style="margin:16px 0 8px;display:flex;align-items:center;justify-content:space-between">
+      <div style="font-size:12px;font-weight:500;color:var(--muted);text-transform:uppercase;letter-spacing:0.8px">Ítems (opcional — necesarios para PDF detallado y pasar a remito)</div>
+      <button class="btn btn-sm btn-ghost" onclick="agregarItemRow()">+ Agregar item</button>
+    </div>
+    <div style="overflow-x:auto">
+      <table class="items-table">
+        <thead>
+          <tr>
+            <th style="width:42%">Descripción</th>
+            <th style="width:12%">Cantidad</th>
+            <th style="width:18%">Precio unitario</th>
+            <th style="width:18%">Subtotal</th>
+            <th style="width:10%"></th>
+          </tr>
+        </thead>
+        <tbody id="items-body"></tbody>
+      </table>
+    </div>
+    <div class="total-bar">
+      <span style="font-size:13px;color:var(--muted)">Total presupuesto:</span>
+      <span id="pres-total" style="font-size:20px;font-weight:600;font-family:'DM Mono',monospace;color:var(--green)">$0</span>
+    </div>
+
+    <div class="form-row">
+      <div class="form-group">
+        <label>Moneda</label>
+        <select id="np-moneda" onchange="calcularTotal()">
+          <option value="ARS">Pesos (ARS)</option>
+          <option value="USD">Dólares (USD)</option>
+        </select>
+      </div>
+      <div class="form-group">
+        <label>Neto sin IVA <span style="color:var(--muted);font-weight:400;text-transform:none;font-size:11px">(si cargás ítems se calcula solo)</span></label>
+        <input type="number" id="np-neto" step="0.01" min="0" placeholder="0.00">
+      </div>
+    </div>
+    <div class="form-row">
+      <div class="form-group">
+        <label>Estado</label>
+        <select id="np-estado">
+          <option value="borrador">Borrador</option>
+          <option value="cotizada">Cotizada (enviada al cliente)</option>
+          <option value="confirmada">Confirmada</option>
+          <option value="aprobada">Aprobada</option>
+          <option value="en_produccion">En producción</option>
+          <option value="terminada">Terminada</option>
+          <option value="entregada">Entregada</option>
+          <option value="facturada">Facturada</option>
+          <option value="rechazada">Rechazada</option>
+        </select>
+      </div>
+      <div class="form-group">
+        <label>Fecha de la cotización</label>
+        <input type="date" id="np-fecha-envio">
+      </div>
+    </div>
+    <div class="form-row">
+      <div class="form-group">
+        <label>Cantidad</label>
+        <input type="number" id="np-cantidad" step="0.01" min="0" placeholder="—">
+      </div>
+      <div class="form-group">
+        <label>Avance %</label>
+        <input type="number" id="np-avance" step="5" min="0" max="100" placeholder="0">
+      </div>
+    </div>
+    <div class="form-row">
+      <div class="form-group">
+        <label>Fecha de confirmación</label>
+        <input type="date" id="np-fecha-conf">
+      </div>
+      <div class="form-group">
+        <label>Entrega comprometida</label>
+        <input type="date" id="np-entrega">
+      </div>
+    </div>
+    <div class="form-row full">
+      <div class="form-group">
+        <label>Notas</label>
+        <textarea id="np-obs" placeholder="Condición de pago, plazos, referente del cliente, costo real, revisiones..."></textarea>
+      </div>
+    </div>
+
+    <div class="modal-footer">
+      <button class="btn btn-ghost" onclick="cerrarModal()">Cancelar</button>
+      <button class="btn btn-ghost" onclick="guardarPresupuesto('borrador')">Guardar borrador</button>
+      <button class="btn btn-primary" onclick="guardarPresupuesto()">Guardar</button>
+    </div>
+  </div>
+</div>
+
+<!-- MODAL CONVERTIR A REMITO -->
+<div class="modal-overlay" id="modal-remito">
+  <div class="modal" style="max-width:560px">
+    <h3>Convertir a remito</h3>
+    <p class="modal-sub" id="conv-info"></p>
+    <div class="form-row">
+      <div class="form-group">
+        <label>Fecha del remito</label>
+        <input type="date" id="conv-fecha">
+      </div>
+      <div class="form-group">
+        <label>Sector</label>
+        <input type="text" id="conv-sector" placeholder="EFRI, TAGE, etc.">
+      </div>
+    </div>
+    <div style="background:var(--bg3);border-radius:8px;padding:14px;margin:12px 0">
+      <div style="font-size:12px;color:var(--muted);margin-bottom:10px">Seleccioná los items a incluir en el remito:</div>
+      <div id="conv-items-list"></div>
+    </div>
+    <div class="modal-footer">
+      <button class="btn btn-ghost" onclick="cerrarModalRemito()">Cancelar</button>
+      <button class="btn btn-success" onclick="confirmarConvertirRemito()">Crear remito</button>
+    </div>
+  </div>
+</div>
+
+<script>
+let editId=null;
+let _presItems=[];   // items en memoria del modal
+let _convPres=null;  // presupuesto en conversión
+let _convItems=[];   // items del presupuesto en conversión
+
+const LOGO_B64='LOGO_PLACEHOLDER';
+
+async function init(){
+  const usuario = await ERP.initLayout('presupuestos');
+  if(!usuario) return;
+  await cargarDatosModal();
+  await cargarPresupuestos();
+  suscribirTiempoReal();
+}
+
+// ── Modal datos ───────────────────────────────────────────────
+
+async function cargarDatosModal(){
+  const empId=document.getElementById('np-empresa').value;
+  const clientes=await ClientesAPI.getClientesSelect(empId);
+  document.getElementById('np-cliente').innerHTML=
+    '<option value="">Sin cliente</option>'+
+    (clientes||[]).map(c=>`<option value="${c.id}">${c.nombre}</option>`).join('');
+  document.getElementById('np-contrato').innerHTML='<option value="">Sin contrato</option>';
+}
+
+async function cargarContratosCliente(){
+  const empId=document.getElementById('np-empresa').value;
+  const clienteId=document.getElementById('np-cliente').value;
+  const sel=document.getElementById('np-contrato');
+  sel.innerHTML='<option value="">Sin contrato</option>';
+  if(!clienteId) return;
+  const contratos=await ContratosAPI.getContratosSelect(empId);
+  const filtrados=(contratos||[]).filter(c=>!c.clientes||c.clientes?.nombre||true);
+  sel.innerHTML='<option value="">Sin contrato</option>'+
+    filtrados.map(c=>`<option value="${c.id}">${c.numero_contrato||c.id.substring(0,8)} — ${c.descripcion||''}</option>`).join('');
+}
+
+async function cargarItemsContrato(){
+  const contratoId=document.getElementById('np-contrato').value;
+  if(!contratoId){ limpiarItems(); return; }
+  const items=await ContratosAPI.getItemsContrato(contratoId);
+  limpiarItems();
+  (items||[]).forEach(it=>{
+    agregarItemRow(it.descripcion, 1, it.precio_unitario, it.id);
+  });
+  calcularTotal();
+}
+
+// ── Items ─────────────────────────────────────────────────────
+
+function limpiarItems(){
+  document.getElementById('items-body').innerHTML='';
+  _presItems=[];
+  calcularTotal();
+}
+
+function agregarItemRow(desc='', cant=1, precio=0, contratoItemId=null){
+  const tbody=document.getElementById('items-body');
+  const tr=document.createElement('tr');
+  tr.dataset.contratoItemId=contratoItemId||'';
+  tr.innerHTML=`
+    <td><input type="text" placeholder="Descripción del trabajo" value="${esc(desc)}" oninput="calcularTotal()"></td>
+    <td><input type="number" placeholder="1" value="${cant||1}" min="0" step="0.01" oninput="calcularSubtotal(this)"></td>
+    <td><input type="number" placeholder="0.00" value="${precio||''}" min="0" step="0.01" oninput="calcularSubtotal(this)"></td>
+    <td><input type="number" readonly value="${((cant||1)*(precio||0)).toFixed(2)}" style="color:var(--green)"></td>
+    <td style="text-align:center"><button onclick="this.closest('tr').remove();calcularTotal()" style="background:none;border:none;color:var(--muted);cursor:pointer;font-size:16px;padding:4px">×</button></td>`;
+  tbody.appendChild(tr);
+  calcularTotal();
+}
+
+function esc(s){ return String(s||'').replace(/"/g,'&quot;'); }
+
+function calcularSubtotal(input){
+  const tr=input.closest('tr');
+  const cant=parseFloat(tr.querySelectorAll('input')[1].value)||0;
+  const precio=parseFloat(tr.querySelectorAll('input')[2].value)||0;
+  tr.querySelectorAll('input')[3].value=(cant*precio).toFixed(2);
+  calcularTotal();
+}
+
+function calcularTotal(){
+  let total=0;
+  document.querySelectorAll('#items-body tr').forEach(tr=>{
+    const sub=parseFloat(tr.querySelectorAll('input')[3]?.value)||0;
+    total+=sub;
+  });
+  const mon=document.getElementById('np-moneda')?.value;
+  document.getElementById('pres-total').textContent=mon==='USD'?'US$ '+new Intl.NumberFormat('es-AR',{minimumFractionDigits:2}).format(total):fmt(total);
+  if(total>0&&document.getElementById('np-neto')) document.getElementById('np-neto').value=total.toFixed(2);
+  return total;
+}
+
+function getItemsDelModal(){
+  const rows=document.querySelectorAll('#items-body tr');
+  return [...rows].map((tr,i)=>{
+    const inputs=tr.querySelectorAll('input');
+    return{
+      orden:i+1,
+      descripcion:inputs[0].value.trim(),
+      cantidad:parseFloat(inputs[1].value)||1,
+      precio_unitario:parseFloat(inputs[2].value)||0,
+      subtotal:parseFloat(inputs[3].value)||0,
+      contrato_item_id:tr.dataset.contratoItemId||null,
+    };
+  }).filter(it=>it.descripcion);
+}
+
+// ── CRUD Presupuestos ─────────────────────────────────────────
+
+// ── Estados del circuito ──────────────────────────────────────
+const ESTADOS=[
+  {v:'borrador',l:'Borrador',c:'--muted'},
+  {v:'cotizada',l:'Cotizada',c:'--blue'},
+  {v:'confirmada',l:'Confirmada',c:'--teal'},
+  {v:'aprobada',l:'Aprobada',c:'--purple'},
+  {v:'en_produccion',l:'En producción',c:'--orange'},
+  {v:'terminada',l:'Terminada',c:'--teal'},
+  {v:'entregada',l:'Entregada',c:'--green'},
+  {v:'facturada',l:'Facturada',c:'--muted'},
+  {v:'rechazada',l:'Rechazada',c:'--red'},
+];
+const ESTADO=Object.fromEntries(ESTADOS.map(e=>[e.v,e]));
+const ABIERTOS=['borrador','cotizada','confirmada','aprobada','en_produccion','terminada','entregada'];
+const EN_CURSO=['confirmada','aprobada','en_produccion','terminada'];
+let _pres=[];
+
+const fmtNum=v=>new Intl.NumberFormat('es-AR',{minimumFractionDigits:2,maximumFractionDigits:2}).format(v||0);
+const fmtMon=(v,m)=>m==='USD'?'US$ '+fmtNum(v):fmt(v);
+const escH=s=>String(s??'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+const pill=e=>`background:color-mix(in srgb, var(${e.c}) 18%, transparent);color:var(${e.c})`;
+const nombreCliente=r=>r.clientes?.nombre||r.cliente_nombre||'Sin cliente';
+const esVencida=r=>!!r.fecha_entrega_comprometida&&r.fecha_entrega_comprometida<hoy()&&EN_CURSO.includes(r.estado);
+function sumas(rs){
+  const ars=rs.filter(r=>r.moneda!=='USD').reduce((s,r)=>s+Number(r.precio_venta||0),0);
+  const usd=rs.filter(r=>r.moneda==='USD').reduce((s,r)=>s+Number(r.precio_venta||0),0);
+  return {ars,usd,txt:fmt(ars)+(usd?' + US$ '+fmtNum(usd):'')};
+}
+function numOrden(r){const m=String(r.numero||'').match(/^(\d+)/);return m?+m[1]:0;}
+
+async function cargarPresupuestos(){
+  if(!_pres.length) document.getElementById('contenido').innerHTML='<div class="spinner-wrap"><div class="spinner"></div>Cargando...</div>';
+  _pres=await PresupuestosAPI.getPresupuestos({});
+  renderPresupuestos();
+}
+
+function filtrarPres(){
+  const emp=document.getElementById('f-empresa').value;
+  const est=document.getElementById('f-estado').value;
+  const mon=document.getElementById('f-moneda').value;
+  const desde=document.getElementById('f-desde').value;
+  const hasta=document.getElementById('f-hasta').value;
+  const b=document.getElementById('f-buscar').value.toLowerCase().trim();
+  let base=_pres.slice();
+  if(emp) base=base.filter(r=>r.empresa_id===emp);
+  if(mon) base=base.filter(r=>(r.moneda||'ARS')===mon);
+  if(desde) base=base.filter(r=>(r.fecha_envio||'')>=desde);
+  if(hasta) base=base.filter(r=>(r.fecha_envio||'')<=hasta);
+  if(b) base=base.filter(r=>[r.numero,nombreCliente(r),r.descripcion,r.detalle,r.observaciones,r.oc_cliente,r.responsable]
+    .some(x=>String(x||'').toLowerCase().includes(b)));
+  let rows=base;
+  if(est==='abiertas') rows=rows.filter(r=>ABIERTOS.includes(r.estado));
+  else if(est==='vencidas') rows=rows.filter(esVencida);
+  else if(est) rows=rows.filter(r=>r.estado===est);
+  rows.sort((a,b)=>numOrden(b)-numOrden(a)||String(b.fecha_envio||'').localeCompare(String(a.fecha_envio||''))||String(b.numero||'').localeCompare(String(a.numero||'')));
+  return {base,rows};
+}
+
+function filtrarEstado(v){
+  const sel=document.getElementById('f-estado');
+  sel.value=(sel.value===v)?'abiertas':v;
+  renderPresupuestos();
+}
+
+function limpiarFiltros(){
+  ['f-empresa','f-moneda','f-desde','f-hasta','f-buscar'].forEach(id=>document.getElementById(id).value='');
+  document.getElementById('f-estado').value='abiertas';
+  renderPresupuestos();
+}
+
+function renderPresupuestos(){
+  const {base,rows}=filtrarPres();
+  const est=document.getElementById('f-estado').value;
+
+  document.getElementById('pipeline').innerHTML=ESTADOS.map(e=>{
+    const rs=base.filter(r=>r.estado===e.v);
+    const sm=sumas(rs);
+    return `<div class="pipe ${est===e.v?'activo':''}" onclick="filtrarEstado('${e.v}')" style="border-top:3px solid var(${e.c})">
+      <div class="l">${e.l}</div><div class="n">${rs.length}</div>
+      <div class="m">${fmt(sm.ars)}${sm.usd?'<br>US$ '+fmtNum(sm.usd):''}</div></div>`;
+  }).join('');
+
+  const cot=base.filter(r=>r.estado==='cotizada');
+  const enCurso=base.filter(r=>EN_CURSO.includes(r.estado));
+  const aFacturar=base.filter(r=>r.estado==='entregada');
+  const decididas=base.filter(r=>!['borrador','cotizada'].includes(r.estado));
+  const ganadas=decididas.filter(r=>r.estado!=='rechazada');
+  const tasa=decididas.length?Math.round(ganadas.length/decididas.length*100):0;
+  const vencidas=base.filter(esVencida).length;
+  document.getElementById('kpis').innerHTML=`
+    <div class="kpi-card blue"><div class="kpi-label">Cotizado sin respuesta</div><div class="kpi-value">${cot.length}</div><div style="font-size:12px;color:var(--muted);margin-top:4px">${sumas(cot).txt}</div></div>
+    <div class="kpi-card orange" style="cursor:pointer" onclick="document.getElementById('f-estado').value='vencidas';renderPresupuestos()"><div class="kpi-label">En curso</div><div class="kpi-value">${enCurso.length}</div><div style="font-size:12px;margin-top:4px;color:${vencidas?'var(--red)':'var(--muted)'}">${vencidas?vencidas+' con entrega vencida':sumas(enCurso).txt}</div></div>
+    <div class="kpi-card green"><div class="kpi-label">Entregado sin facturar</div><div class="kpi-value">${aFacturar.length}</div><div style="font-size:12px;color:var(--muted);margin-top:4px">${sumas(aFacturar).txt}</div></div>
+    <div class="kpi-card ${tasa>=50?'green':'red'}"><div class="kpi-label">Tasa de aprobación</div><div class="kpi-value">${tasa}%</div><div style="font-size:12px;color:var(--muted);margin-top:4px">${ganadas.length} de ${decididas.length} con respuesta</div></div>`;
+
+  const opts=v=>ESTADOS.map(e=>`<option value="${e.v}" ${e.v===v?'selected':''}>${e.l}</option>`).join('');
+  document.getElementById('contenido').innerHTML=`
+    <div style="padding:10px 16px;border-bottom:1px solid var(--border);font-size:12px;color:var(--muted)">
+      ${rows.length} cotizaciones · Neto: <strong style="color:var(--text)">${sumas(rows).txt}</strong> · Estado, responsable, OC, entrega y avance se editan en la tabla y se guardan solos.
+    </div>
+    <div style="overflow-x:auto"><table>
+      <thead><tr>
+        <th>N° / Fecha</th><th>Cliente</th><th>Trabajo</th><th>Estado</th><th style="text-align:right">Neto</th>
+        <th>Responsable</th><th>OC cliente</th><th>Entrega</th><th>Avance</th><th>Acciones</th>
+      </tr></thead>
+      <tbody>${rows.length?rows.map(r=>{
+        const e=ESTADO[r.estado]||ESTADO.borrador;
+        const av=Number(r.avance||0);
+        const venc=esVencida(r);
+        const neto=Number(r.precio_venta||0);
+        return `<tr class="fila-pres">
+          <td class="mono" style="white-space:nowrap">${escH(r.numero||'—')}<div style="font-size:11px;color:var(--muted)">${fmtF(r.fecha_envio)}</div></td>
+          <td style="font-size:12px;min-width:120px">${escH(nombreCliente(r))}${!r.cliente_id&&r.cliente_nombre?'<div style="font-size:10px;color:var(--orange)">sin vincular</div>':''}</td>
+          <td class="trabajo-cell"><div class="t">${escH(r.descripcion||'—')}</div>${r.detalle?`<div class="d" title="${escH(r.detalle)}">${escH(r.detalle)}</div>`:''}${r.observaciones?`<div class="d" style="font-style:italic" title="${escH(r.observaciones)}">${escH(r.observaciones)}</div>`:''}</td>
+          <td><select class="sel-estado" style="${pill(e)}" onchange="actualizarCampo('${r.id}','estado',this.value)">${opts(r.estado)}</select>${r.fecha_confirmacion?`<div style="font-size:10px;color:var(--muted);margin-top:3px">conf. ${fmtF(r.fecha_confirmacion)}</div>`:''}</td>
+          <td class="mono" style="text-align:right;white-space:nowrap">${fmtMon(neto,r.moneda)}<div style="font-size:10px;color:var(--muted)">c/IVA ${fmtMon(Math.round(neto*121)/100,r.moneda)}</div></td>
+          <td><input class="cel-in" style="width:110px" value="${escH(r.responsable||'')}" placeholder="—" onchange="actualizarCampo('${r.id}','responsable',this.value)"></td>
+          <td><input class="cel-in mono" style="width:110px" value="${escH(r.oc_cliente||'')}" placeholder="—" onchange="actualizarCampo('${r.id}','oc_cliente',this.value)"></td>
+          <td><input type="date" class="cel-in ${venc?'vencida':''}" style="width:128px" value="${r.fecha_entrega_comprometida||''}" onchange="actualizarCampo('${r.id}','fecha_entrega_comprometida',this.value)" ${venc?'title="Entrega vencida"':''}></td>
+          <td style="white-space:nowrap"><input type="number" min="0" max="100" step="5" class="cel-in mono" style="width:56px" value="${av}" onchange="actualizarCampo('${r.id}','avance',this.value)">%<div class="avance-bar"><div style="width:${av}%"></div></div></td>
+          <td><div style="display:flex;gap:5px;flex-wrap:wrap;min-width:150px">
+            <button class="btn btn-sm btn-ghost" onclick="editarPresupuesto('${r.id}')">Editar</button>
+            <button class="btn btn-sm btn-ghost" onclick="generarPDF('${r.id}')">PDF</button>
+            ${['confirmada','aprobada','en_produccion','terminada','entregada'].includes(r.estado)?`<button class="btn btn-sm btn-success" onclick="abrirConvertirRemito('${r.id}')">→ Remito</button>`:''}
+            ${['confirmada','aprobada'].includes(r.estado)?`<button class="btn btn-sm btn-success" onclick="convertirAProyecto('${r.id}')">→ Proyecto</button>`:''}
+            <button class="btn btn-sm btn-danger" onclick="borrar('${r.id}')" title="Mejor pasarla a Rechazada: borrar no se puede deshacer">Borrar</button>
+          </div></td>
+        </tr>`;}).join(''):'<tr><td colspan="10" style="text-align:center;padding:40px;color:var(--muted)">Sin cotizaciones con estos filtros</td></tr>'}</tbody>
+    </table></div>`;
+}
+
+// Edición en la tabla: guarda un campo y vuelve a dibujar
+async function actualizarCampo(id,campo,valor){
+  const r=_pres.find(x=>x.id===id); if(!r) return;
+  const payload={};
+  if(campo==='avance') payload.avance=Math.max(0,Math.min(100,Number(valor)||0));
+  else payload[campo]=(valor===''?null:valor);
+  if(campo==='estado'){
+    if(valor==='confirmada'&&!r.fecha_confirmacion) payload.fecha_confirmacion=hoy();
+    if(['terminada','entregada','facturada'].includes(valor)&&Number(r.avance||0)<100) payload.avance=100;
+  }
+  try{
+    await PresupuestosAPI.actualizarPresupuesto(id,payload);
+    Object.assign(r,payload);
+    registrarAuditoria('presupuestos','editar_'+campo,'presupuestos',id,`${r.numero||''}: ${campo} → ${payload[campo]??''}`);
+    toast('Guardado','success',1200);
+  }catch(e){ toast('Error: '+(e?.message||String(e)),'error'); }
+  renderPresupuestos();
+}
+
+// Tiempo real: si otra persona o Claude (por Supabase) cambia algo, se refresca solo
+function suscribirTiempoReal(){
+  try{
+    db.channel('presupuestos-live')
+      .on('postgres_changes',{event:'*',schema:'public',table:'presupuestos'},()=>{
+        clearTimeout(window._rtT);
+        window._rtT=setTimeout(async()=>{
+          if(document.activeElement?.classList?.contains('cel-in')||document.getElementById('modal-pres').classList.contains('show')){
+            window._rtPend=true; return;
+          }
+          _pres=await PresupuestosAPI.getPresupuestos({});
+          renderPresupuestos();
+        },700);
+      })
+      .subscribe(st=>{ document.getElementById('live').style.display=(st==='SUBSCRIBED')?'':'none'; });
+  }catch(e){ console.warn('Tiempo real no disponible:',e); }
+}
+
+function siguienteNumero(){
+  const anio=new Date().getFullYear();
+  let max=0;
+  _pres.forEach(r=>{const m=String(r.numero||'').match(/^(\d+)\/(\d{4})/); if(m&&+m[2]===anio) max=Math.max(max,+m[1]);});
+  if(!max) _pres.forEach(r=>{const m=String(r.numero||'').match(/^(\d+)\//); if(m) max=Math.max(max,+m[1]);});
+  return max?`${max+1}/${anio}`:'';
+}
+
+function exportarExcel(){
+  const {rows}=filtrarPres();
+  const data=rows.map(r=>({
+    'N° cotización':r.numero||'', 'Fecha':r.fecha_envio||'', 'Cliente':nombreCliente(r), 'Trabajo':r.descripcion||'',
+    'Detalle':r.detalle||'', 'Cantidad':r.cantidad??'', 'Moneda':r.moneda||'ARS', 'Neto':Number(r.precio_venta||0),
+    'IVA 21%':Math.round(Number(r.precio_venta||0)*21)/100, 'Total c/IVA':Math.round(Number(r.precio_venta||0)*121)/100,
+    'Estado':(ESTADO[r.estado]||{}).l||r.estado, 'OC cliente':r.oc_cliente||'', 'Entrega comprometida':r.fecha_entrega_comprometida||'',
+    'Fecha confirmación':r.fecha_confirmacion||'', 'Avance %':Number(r.avance||0), 'Responsable':r.responsable||'', 'Notas':r.observaciones||'',
+  }));
+  const ws=XLSX.utils.json_to_sheet(data);
+  const wb=XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb,ws,'Seguimiento');
+  XLSX.writeFile(wb,'Seguimiento_presupuestos_'+hoy()+'.xlsx');
+}
+
+function abrirNuevo(){
+  editId=null;
+  document.getElementById('pres-titulo').textContent='Nuevo presupuesto';
+  ['np-numero','np-descripcion','np-detalle','np-oc','np-obs','np-neto','np-cantidad','np-responsable','np-fecha-conf','np-entrega'].forEach(id=>document.getElementById(id).value='');
+  document.getElementById('np-numero').value=siguienteNumero();
+  document.getElementById('np-estado').value='cotizada';
+  document.getElementById('np-fecha-envio').value=hoy();
+  document.getElementById('np-moneda').value='ARS';
+  document.getElementById('np-avance').value=0;
+  limpiarItems();
+  cargarDatosModal();
+  document.getElementById('modal-pres').classList.add('show');
+}
+
+async function editarPresupuesto(id){
+  const r=await PresupuestosAPI.getPresupuestoById(id);
+  if(!r) return;
+  editId=id;
+  document.getElementById('pres-titulo').textContent='Editar presupuesto';
+  document.getElementById('np-empresa').value=r.empresa_id;
+  await cargarDatosModal();
+  document.getElementById('np-cliente').value=r.cliente_id||'';
+  await cargarContratosCliente();
+  document.getElementById('np-numero').value=r.numero||'';
+  document.getElementById('np-descripcion').value=r.descripcion||'';
+  document.getElementById('np-detalle').value=r.detalle||'';
+  document.getElementById('np-oc').value=r.oc_cliente||'';
+  document.getElementById('np-responsable').value=r.responsable||'';
+  document.getElementById('np-moneda').value=r.moneda||'ARS';
+  document.getElementById('np-neto').value=r.precio_venta??'';
+  document.getElementById('np-cantidad').value=r.cantidad??'';
+  document.getElementById('np-avance').value=r.avance??0;
+  document.getElementById('np-fecha-conf').value=r.fecha_confirmacion||'';
+  document.getElementById('np-entrega').value=r.fecha_entrega_comprometida||'';
+  document.getElementById('np-estado').value=r.estado;
+  document.getElementById('np-fecha-envio').value=r.fecha_envio||'';
+  document.getElementById('np-obs').value=r.observaciones||'';
+  // Cargar items
+  limpiarItems();
+  const items=await PresupuestosAPI.getItemsPresupuesto(id);
+  if(items.length){
+    items.forEach(it=>agregarItemRow(it.descripcion,it.cantidad,it.precio_unitario,it.contrato_item_id));
+  } else {
+    for(let i=0;i<3;i++) agregarItemRow();
+  }
+  document.getElementById('modal-pres').classList.add('show');
+}
+
+async function guardarPresupuesto(estadoOverride){
+  const desc=document.getElementById('np-descripcion').value.trim();
+  if(!desc){toast('Ingresá la descripción.', 'warn');return;}
+  const items=getItemsDelModal();
+  const totalItems=items.reduce((s,it)=>s+it.subtotal,0);
+  const total=totalItems>0?totalItems:(parseFloat(document.getElementById('np-neto').value)||0);
+  if(!total){toast('Cargá el neto o al menos un ítem con precio.', 'warn');return;}
+  const numero=document.getElementById('np-numero').value.trim();
+  const empSel=document.getElementById('np-empresa').value;
+  if(numero&&_pres.some(p=>p.numero===numero&&p.empresa_id===empSel&&p.id!==editId)){
+    if(!(await confirmar(`Ya existe la cotización ${numero}. ¿Guardar igual con el número repetido?`))) return;
+  }
+  const estadoFinal=estadoOverride||document.getElementById('np-estado').value;
+  let fechaConf=document.getElementById('np-fecha-conf').value||null;
+  if(estadoFinal==='confirmada'&&!fechaConf) fechaConf=hoy();
+
+  const payload={
+    empresa_id:document.getElementById('np-empresa').value,
+    cliente_id:document.getElementById('np-cliente').value||null,
+    numero:numero||null,
+    descripcion:desc,
+    detalle:document.getElementById('np-detalle').value.trim()||null,
+    precio_venta:total,
+    moneda:document.getElementById('np-moneda').value,
+    cantidad:parseFloat(document.getElementById('np-cantidad').value)||null,
+    estado:estadoFinal,
+    fecha_envio:document.getElementById('np-fecha-envio').value||null,
+    fecha_confirmacion:fechaConf,
+    fecha_entrega_comprometida:document.getElementById('np-entrega').value||null,
+    avance:Math.max(0,Math.min(100,parseFloat(document.getElementById('np-avance').value)||0)),
+    responsable:document.getElementById('np-responsable').value.trim()||null,
+    oc_cliente:document.getElementById('np-oc').value.trim()||null,
+    observaciones:document.getElementById('np-obs').value||null,
+  };
+  if(!editId) payload.costo_total=total;
+
+  let error,pres;
+  try{
+    if(editId){
+      await PresupuestosAPI.actualizarPresupuesto(editId,payload);
+      pres={id:editId,empresa_id:payload.empresa_id};
+    } else {
+      pres=await PresupuestosAPI.crearPresupuesto(payload);
+    }
+    if(items.length||!editId) await PresupuestosAPI.reemplazarItemsPresupuesto(pres.id,payload.empresa_id,items);
+  }catch(e){error=e;}
+  if(error){toast('Error: '+(error?.message||String(error)),'error');return;}
+  cerrarModal();
+  cargarPresupuestos();
+}
+
+async function cambiarEstado(id,estado){
+  await PresupuestosAPI.cambiarEstado(id,estado);
+  cargarPresupuestos();
+}
+
+async function convertirAProyecto(id){
+  const p=await PresupuestosAPI.getPresupuestoById(id);
+  if(!p) return;
+  if(!(await confirmar(`¿Crear proyecto desde "${(p.descripcion||'').substring(0,50)}"?`))) return;
+  let error;
+  try{
+    await ProyectosAPI.crearProyecto({
+      empresa_id:p.empresa_id,cliente_id:p.cliente_id,
+      nombre:(p.descripcion||'').substring(0,100),
+      tipo:'proyecto',estado:'activo',
+      presupuesto_estimado:p.precio_venta,
+      fecha_inicio:hoy(),
+    });
+  }catch(e){error=e;}
+  if(error){toast('Error: '+(error?.message||String(error)),'error');return;}
+  await PresupuestosAPI.cambiarEstado(id,'aprobada');
+  toast('Proyecto creado.','success');
+  cargarPresupuestos();
+}
+
+async function borrar(id){
+  if(!(await confirmar('¿Borrar este presupuesto?'))) return;
+  await PresupuestosAPI.eliminarPresupuesto(id);
+  cargarPresupuestos();
+}
+
+// ── CONVERTIR A REMITO ────────────────────────────────────────
+
+async function abrirConvertirRemito(id){
+  const p=await PresupuestosAPI.getPresupuestoById(id);
+  const items=await PresupuestosAPI.getItemsPresupuesto(id);
+  _convPres=p;
+  _convItems=items;
+
+  document.getElementById('conv-info').textContent=
+    `Presupuesto ${p.numero||p.id.substring(0,8)} — ${p.clientes?.nombre||''} — ${new Intl.NumberFormat('es-AR',{style:'currency',currency:'ARS',maximumFractionDigits:0}).format(p.precio_venta||0)}`;
+  document.getElementById('conv-fecha').value=hoy();
+  document.getElementById('conv-sector').value='';
+
+  document.getElementById('conv-items-list').innerHTML=items.map((it,i)=>`
+    <label style="display:flex;align-items:center;gap:10px;padding:8px 0;border-bottom:1px solid var(--border);cursor:pointer">
+      <input type="checkbox" id="conv-it-${i}" checked style="width:16px;height:16px;accent-color:var(--blue)">
+      <div style="flex:1">
+        <div style="font-size:13px">${it.descripcion}</div>
+        <div style="font-size:11px;color:var(--muted)">${it.cantidad} × ${new Intl.NumberFormat('es-AR',{style:'currency',currency:'ARS',maximumFractionDigits:0}).format(it.precio_unitario||0)} = ${new Intl.NumberFormat('es-AR',{style:'currency',currency:'ARS',maximumFractionDigits:0}).format(it.subtotal||0)}</div>
+      </div>
+    </label>`).join('');
+
+  document.getElementById('modal-remito').classList.add('show');
+}
+
+async function confirmarConvertirRemito(){
+  if(!_convPres) return;
+  const fecha=document.getElementById('conv-fecha').value;
+  const sector=document.getElementById('conv-sector').value||null;
+  if(!fecha){toast('Ingresá la fecha.','warn');return;}
+
+  // Items seleccionados
+  const itemsSelec=_convItems.filter((_,i)=>document.getElementById(`conv-it-${i}`)?.checked);
+  if(!itemsSelec.length){toast('Seleccioná al menos un item.','warn');return;}
+
+  const total=itemsSelec.reduce((s,it)=>s+Number(it.subtotal||0),0);
+
+  // Crear remito
+  let error,remito;
+  try{
+    remito=await RemitosAPI.crearRemito({
+      empresa_id:_convPres.empresa_id,
+      cliente_id:_convPres.cliente_id,
+      fecha,sector,
+      estado:'borrador',
+      total_valorizado:total,
+      migrado:false,
+      numero_formateado:'BORRADOR',
+      orden_compra:_convPres.oc_cliente||null,
+      titulo:(_convPres.descripcion||'').substring(0,120)||null,
+    });
+    // Items del remito
+    const rItems=itemsSelec.map((it,i)=>({
+      orden:i+1,
+      cantidad:String(it.cantidad),
+      descripcion:it.descripcion,
+      cantidad_num:it.cantidad,
+      precio_unitario:it.precio_unitario,
+      subtotal:it.subtotal,
+    }));
+    await RemitosAPI.reemplazarItemsRemito(remito.id,_convPres.empresa_id,remito,rItems);
+    // Marcar presupuesto como aprobado si estaba enviado
+    if(['cotizada','confirmada'].includes(_convPres.estado)) await PresupuestosAPI.cambiarEstado(_convPres.id,'aprobada');
+  }catch(e){error=e;}
+  if(error){toast('Error: '+(error?.message||String(error)),'error');return;}
+
+  cerrarModalRemito();
+  toast('Remito creado como borrador: emitilo desde Remitos para que tome el número CAI.','success',5000);
+  cargarPresupuestos();
+}
+
+function cerrarModalRemito(){
+  document.getElementById('modal-remito').classList.remove('show');
+  _convPres=null; _convItems=[];
+}
+
+// ── PDF ───────────────────────────────────────────────────────
+
+async function generarPDF(id){
+  const p=await PresupuestosAPI.getPresupuestoById(id);
+  if(!p){toast('No se encontró el presupuesto.','warn');return;}
+  const items=await PresupuestosAPI.getItemsPresupuesto(id);
+
+  const {jsPDF}=window.jspdf;
+  const doc=new jsPDF({format:'a4',unit:'mm'});
+  const L=10,R=200,W=190,midX=105,T=8;
+
+  const esPlacemem=(p.empresas?.nombre||'').toUpperCase().includes('PLACEMEM');
+  const EMP=esPlacemem?{
+    nombre:'PLACEMEM S.R.L.',cuit:'30-71163249-9',iibb:'30-71163249-9',
+    inicio:'01/01/2015',dir:'3 de Febrero 353 - Zárate - Bs.As.',tel:'',email:'',
+  }:{
+    nombre:'HIDROMEC S.R.L.',cuit:'30-71163249-9',iibb:'30-71163249-9',
+    inicio:'01/01/2011',dir:'Colectora Oeste 1525 - Zárate - Bs.As.',
+    tel:'Tel: 03487-456419',email:'administracion@hidromecsrl.com.ar',
+  };
+
+  // ── Header ──
+  doc.setDrawColor(0,0,0); doc.setLineWidth(0.8);
+  doc.rect(L,T,W,275);
+  doc.setLineWidth(0.3); doc.rect(L+1,T+1,W-2,273);
+  doc.setFillColor(245,245,245); doc.rect(L+1,T+1,W-2,42,'F');
+
+  // Logo / nombre empresa
+  doc.setFillColor(245,245,245); doc.rect(L+3,T+3,55,22,'F');
+  doc.setFontSize(11); doc.setFont('helvetica','bold'); doc.setTextColor(0,0,0);
+  doc.text(EMP.nombre,L+5,T+15);
+
+  // Datos empresa izq
+  doc.setFontSize(7.5); doc.setFont('helvetica','normal'); doc.setTextColor(80,80,80);
+  doc.text(EMP.dir,L+4,T+28);
+  if(EMP.tel) doc.text(EMP.tel,L+4,T+33);
+  if(EMP.email) doc.text(EMP.email,L+4,T+38);
+
+  // Línea divisoria vertical
+  doc.setDrawColor(180,180,180); doc.setLineWidth(0.3);
+  doc.line(midX-15,T+1,midX-15,T+43);
+
+  // Caja P (presupuesto)
+  doc.setDrawColor(0,0,0); doc.setLineWidth(0.8);
+  doc.rect(midX-12,T+4,14,14);
+  doc.setFontSize(16); doc.setFont('helvetica','bold'); doc.setTextColor(0,0,0);
+  doc.text('P',midX-5,T+14,{align:'center'});
+  doc.setFontSize(6.5); doc.setFont('helvetica','normal'); doc.setTextColor(80,80,80);
+  doc.text('PRESUPUESTO',midX-5,T+19,{align:'center'});
+
+  // Título
+  doc.setFontSize(22); doc.setFont('helvetica','bold'); doc.setTextColor(0,0,0);
+  doc.text('PRESUPUESTO',midX+24,T+13,{align:'center'});
+  doc.setFontSize(12); doc.setFont('helvetica','normal');
+  doc.text('N° '+(p.numero||'—'),midX+24,T+22,{align:'center'});
+  doc.setFontSize(10);
+  doc.text('Fecha: '+fmtF(p.fecha_envio||new Date().toISOString().split('T')[0]),midX+24,T+30,{align:'center'});
+
+  // Datos empresa der
+  doc.setFontSize(7.5); doc.setTextColor(60,60,60);
+  doc.text('C.U.I.T.: '+EMP.cuit,R-5,T+16,{align:'right'});
+  doc.text('I. Brutos: '+EMP.iibb,R-5,T+21,{align:'right'});
+  doc.text('Inicio: '+EMP.inicio,R-5,T+26,{align:'right'});
+  doc.setFontSize(8); doc.setFont('helvetica','bold'); doc.setTextColor(0,0,0);
+  doc.text('I.V.A. Responsable Inscripto',R-5,T+38,{align:'right'});
+
+  // Separador
+  doc.setDrawColor(0,0,0); doc.setLineWidth(0.5);
+  doc.line(L+1,T+43,R-1,T+43);
+
+  // ── Datos cliente ──
+  const yC=T+43;
+  doc.setFillColor(250,250,250); doc.rect(L+1,yC,W-2,30,'F');
+  const lX=L+4,vX=L+30;
+  doc.setFontSize(8); doc.setFont('helvetica','bold'); doc.setTextColor(0,0,0);
+  doc.text('SEÑOR (ES):',lX,yC+7);
+  doc.setFont('helvetica','normal'); doc.setFontSize(9);
+  doc.text(p.clientes?.nombre||'',vX,yC+7);
+  doc.setFont('helvetica','bold'); doc.setFontSize(8);
+  doc.text('C.U.I.T.:',lX,yC+14);
+  doc.setFont('helvetica','normal');
+  doc.text(p.clientes?.cuit||'',vX,yC+14);
+  doc.setFont('helvetica','bold');
+  doc.text('COND. VENTA:',lX,yC+21);
+  doc.setFont('helvetica','normal');
+  doc.text('A CONVENIR',vX,yC+21);
+  doc.setFont('helvetica','bold');
+  doc.text('OBSERVACIONES:',midX+10,yC+7);
+  doc.setFont('helvetica','normal'); doc.setFontSize(7.5);
+  const obs=doc.splitTextToSize(p.observaciones||'',55);
+  doc.text(obs,midX+10,yC+14);
+
+  doc.setLineWidth(0.5); doc.line(L+1,yC+30,R-1,yC+30);
+
+  // ── Items ──
+  const yD=yC+30;
+  doc.setFillColor(230,230,230); doc.rect(L+1,yD,W-2,8,'F');
+  doc.setFontSize(10); doc.setFont('helvetica','bold'); doc.setTextColor(0,0,0);
+  doc.text('DESCRIPCIÓN DEL TRABAJO',midX,yD+6,{align:'center'});
+  doc.line(L+1,yD+8,R-1,yD+8);
+
+  // Columnas
+  const colDesc=L+2,colCant=L+130,colPU=L+150,colSub=L+172;
+  doc.setFontSize(7.5); doc.setFont('helvetica','bold'); doc.setTextColor(80,80,80);
+  doc.text('DESCRIPCIÓN',colDesc+2,yD+14);
+  doc.text('CANT.',colCant,yD+14,{align:'center'});
+  doc.text('P. UNIT.',colPU+8,yD+14,{align:'center'});
+  doc.text('SUBTOTAL',colSub+8,yD+14,{align:'center'});
+  doc.setDrawColor(200,200,200); doc.line(L+1,yD+16,R-1,yD+16);
+
+  // Items
+  doc.setFont('helvetica','normal'); doc.setFontSize(9); doc.setTextColor(0,0,0);
+  let iy=yD+23;
+  const maxY=yD+145;
+  let totalPDF=0;
+  (items||[]).forEach((it,idx)=>{
+    if(iy>maxY) return;
+    const desc=String(it.descripcion||'');
+    const lines=doc.splitTextToSize(desc,120);
+    const rowH=Math.max(7,lines.length*5);
+    if(idx%2===0){doc.setFillColor(252,252,252);doc.rect(L+1,iy-5,W-2,rowH,'F');}
+    doc.text(lines,colDesc+2,iy);
+    doc.text(String(it.cantidad||1),colCant,iy,{align:'center'});
+    doc.text(fmt(it.precio_unitario),colPU+18,iy,{align:'right'});
+    doc.text(fmt(it.subtotal),colSub+18,iy,{align:'right'});
+    totalPDF+=Number(it.subtotal||0);
+    iy+=rowH;
+    doc.setDrawColor(230,230,230); doc.setLineWidth(0.1);
+    doc.line(L+1,iy-2,R-1,iy-2);
+  });
+
+  // Líneas verticales tabla
+  doc.setDrawColor(0,0,0); doc.setLineWidth(0.3);
+  [colCant-4,colPU-4,colSub-4].forEach(x=>doc.line(x,yD+8,x,Math.min(iy,maxY)));
+
+  // ── Total ──
+  const yT=Math.min(iy+2,maxY+2);
+  doc.setLineWidth(0.5); doc.line(L+1,yT,R-1,yT);
+  doc.setFillColor(240,240,240); doc.rect(L+1,yT,W-2,12,'F');
+  doc.setFontSize(11); doc.setFont('helvetica','bold'); doc.setTextColor(0,0,0);
+  doc.text('TOTAL PRESUPUESTO:',R-60,yT+8);
+  doc.setFontSize(13); doc.setFont('courier','bold');
+  doc.text(fmt(totalPDF),R-5,yT+8,{align:'right'});
+  doc.setLineWidth(0.5); doc.line(L+1,yT+12,R-1,yT+12);
+
+  // ── Vigencia / pie ──
+  const yP=yT+14;
+  doc.setFontSize(8); doc.setFont('helvetica','italic'); doc.setTextColor(80,80,80);
+  doc.text('Presupuesto válido por 30 días desde la fecha de emisión. Precios sujetos a variación sin previo aviso.',L+4,yP+6);
+  doc.text('HIDROMEC S.R.L. no se responsabiliza por demoras ajenas a su operación.',L+4,yP+11);
+
+  // Título copia
+  doc.setFontSize(9); doc.setFont('helvetica','bold'); doc.setTextColor(100,100,100);
+  doc.text('ORIGINAL',R-5,T+6,{align:'right'});
+
+  doc.save('Presupuesto_'+(p.numero||p.id.substring(0,8))+'_'+(p.clientes?.nombre||'cliente').replace(/ /g,'_')+'.pdf');
+}
+
+function cerrarModal(){document.getElementById('modal-pres').classList.remove('show');if(window._rtPend){window._rtPend=false;cargarPresupuestos();}}
+
+init();
+</script>
+</body>
+</html>
