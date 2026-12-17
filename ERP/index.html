@@ -1,0 +1,1347 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Hidromec ERP — Dashboard</title>
+<link rel="stylesheet" href="erp-layout.css">
+<link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@300;400;500;600&family=DM+Mono:wght@400;500&display=swap" rel="stylesheet">
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="erp-utils.js"></script>
+<script src="erp-sidebar.js"></script>
+<script src="empresas.api.js"></script>
+<script src="facturas.api.js"></script>
+<script src="egresos.api.js"></script>
+<script src="remitos.api.js"></script>
+<script src="proyectos.api.js"></script>
+<script src="empleados.api.js"></script>
+<script src="clientes.api.js"></script>
+<script src="impuestos.api.js"></script>
+<style>
+/* ── Layout ── */
+.dash-header { display:flex; align-items:flex-start; justify-content:space-between; margin-bottom:20px; flex-wrap:wrap; gap:12px; }
+.dash-title h2 { font-size:22px; font-weight:600; }
+.dash-title p  { font-size:13px; color:var(--muted); margin-top:3px; }
+
+/* ── Barra de filtros ── */
+.filtro-bar {
+  background:var(--bg2); border:1px solid var(--border); border-radius:12px;
+  padding:12px 16px; margin-bottom:20px;
+  display:flex; align-items:center; gap:10px; flex-wrap:wrap;
+}
+.filtro-bar .sep { width:1px; height:24px; background:var(--border); flex-shrink:0; }
+.period-btns { display:flex; gap:4px; }
+.period-btn {
+  padding:6px 14px; border-radius:7px; border:1px solid var(--border);
+  background:none; color:var(--muted); font-size:12px; font-weight:500;
+  font-family:'DM Sans',sans-serif; cursor:pointer; transition:all 0.15s;
+  white-space:nowrap;
+}
+.period-btn:hover  { border-color:var(--blue); color:var(--text); }
+.period-btn.active { background:var(--blue); border-color:var(--blue); color:#fff; }
+.custom-range { display:flex; align-items:center; gap:6px; }
+.custom-range input {
+  padding:6px 10px; border-radius:7px; border:1px solid var(--border);
+  background:var(--bg3); color:var(--text); font-size:12px;
+  font-family:'DM Sans',sans-serif; outline:none;
+}
+.custom-range input:focus { border-color:var(--blue); }
+.emp-btns { display:flex; gap:4px; }
+.emp-btn {
+  padding:6px 14px; border-radius:7px; border:1px solid var(--border);
+  background:none; color:var(--muted); font-size:12px; font-weight:500;
+  font-family:'DM Sans',sans-serif; cursor:pointer; transition:all 0.15s;
+}
+.emp-btn:hover  { border-color:var(--blue); color:var(--text); }
+.emp-btn.active { background:rgba(59,130,246,0.15); border-color:var(--blue); color:var(--blue); }
+.periodo-label {
+  margin-left:auto; font-size:12px; color:var(--muted);
+  font-family:'DM Mono',monospace;
+  padding:5px 12px; background:var(--bg3); border-radius:6px;
+  border:1px solid var(--border); white-space:nowrap;
+}
+
+/* ── KPI grid ── */
+.kpi-grid { display:grid; grid-template-columns:repeat(6,1fr); gap:12px; margin-bottom:14px; }
+.kpi-grid-4 { grid-template-columns:repeat(4,1fr); }
+.kpi-card {
+  background:var(--bg2); border:1px solid var(--border); border-radius:12px;
+  padding:16px 18px; position:relative; overflow:hidden; transition:transform 0.15s;
+}
+.kpi-card:hover { transform:translateY(-1px); }
+.kpi-card::before { content:''; position:absolute; top:0; left:0; right:0; height:3px; border-radius:12px 12px 0 0; }
+.kpi-card.blue::before   { background:var(--blue); }
+.kpi-card.green::before  { background:var(--green); }
+.kpi-card.red::before    { background:var(--red); }
+.kpi-card.orange::before { background:var(--orange); }
+.kpi-card.purple::before { background:var(--purple); }
+.kpi-card.teal::before   { background:var(--teal); }
+.kpi-label { font-size:10px; color:var(--muted); text-transform:uppercase; letter-spacing:0.7px; margin-bottom:6px; }
+.kpi-value { font-size:20px; font-weight:600; font-family:'DM Mono',monospace; letter-spacing:-0.5px; }
+.kpi-value.pos { color:var(--green); }
+.kpi-value.neg { color:var(--red); }
+.kpi-sub   { font-size:11px; color:var(--muted); margin-top:5px; line-height:1.4; }
+
+/* ── Sección general vs período ── */
+#vista-general  { }
+#vista-periodo  { }
+
+/* ── Panel de balance detallado (vista período) ── */
+.balance-grid { display:grid; grid-template-columns:1fr 1fr; gap:14px; margin-bottom:14px; }
+.balance-panel { background:var(--bg2); border:1px solid var(--border); border-radius:12px; overflow:hidden; }
+.balance-panel-header {
+  padding:14px 18px; border-bottom:1px solid var(--border);
+  display:flex; align-items:center; justify-content:space-between;
+}
+.balance-panel-header h3 { font-size:13px; font-weight:600; }
+.balance-total { font-family:'DM Mono',monospace; font-size:16px; font-weight:700; }
+.balance-row {
+  display:flex; align-items:center; justify-content:space-between;
+  padding:10px 18px; border-bottom:1px solid var(--border); font-size:13px;
+}
+.balance-row:last-child { border-bottom:none; }
+.balance-row:hover { background:rgba(255,255,255,0.02); }
+.balance-row-label { display:flex; align-items:center; gap:8px; color:var(--text); }
+.balance-row-dot { width:7px; height:7px; border-radius:50%; flex-shrink:0; }
+.balance-row-value { font-family:'DM Mono',monospace; font-size:13px; font-weight:500; }
+.balance-row-pct { font-size:10px; color:var(--muted); margin-left:6px; }
+
+/* ── Resultado neto del período ── */
+.resultado-bar {
+  background:var(--bg2); border:1px solid var(--border); border-radius:12px;
+  padding:16px 20px; margin-bottom:14px;
+  display:flex; align-items:center; justify-content:space-between; gap:20px;
+  flex-wrap:wrap;
+}
+.resultado-bar-left h3 { font-size:13px; color:var(--muted); font-weight:400; margin-bottom:4px; }
+.resultado-bar-left .monto { font-size:28px; font-weight:700; font-family:'DM Mono',monospace; }
+.resultado-bar-right { flex:1; min-width:200px; }
+.bar-comparativa { height:10px; border-radius:6px; background:var(--bg3); overflow:hidden; position:relative; }
+.bar-comp-ing  { height:100%; border-radius:6px; background:var(--green); }
+.bar-comp-egr  { position:absolute; top:0; right:0; height:100%; border-radius:6px; background:var(--red); opacity:0.7; }
+.bar-comp-labels { display:flex; justify-content:space-between; margin-top:6px; font-size:11px; color:var(--muted); }
+
+/* ── Gráfico barras apiladas ── */
+.chart-panel { background:var(--bg2); border:1px solid var(--border); border-radius:12px; overflow:hidden; }
+.chart-panel-header { padding:14px 20px; border-bottom:1px solid var(--border); display:flex; align-items:center; justify-content:space-between; }
+.chart-panel-header h3 { font-size:14px; font-weight:500; }
+.chart-legend { display:flex; gap:16px; }
+.legend-item { display:flex; align-items:center; gap:6px; font-size:11px; color:var(--muted); }
+.legend-dot { width:8px; height:8px; border-radius:50%; }
+.chart-body { padding:20px 20px 12px; }
+.chart-wrapper { display:flex; gap:6px; align-items:flex-end; height:160px; }
+.chart-col { flex:1; display:flex; flex-direction:column; align-items:center; gap:0; min-width:0; }
+.chart-stack { width:100%; display:flex; flex-direction:column; justify-content:flex-end; gap:2px; }
+.bar-ing { background:var(--green); border-radius:3px 3px 0 0; min-height:2px; transition:height 0.3s; }
+.bar-egr { background:var(--red); opacity:0.7; border-radius:3px 3px 0 0; min-height:2px; transition:height 0.3s; }
+.bar-single { background:var(--blue); border-radius:3px 3px 0 0; min-height:2px; }
+.chart-mes-label { font-size:10px; color:var(--muted); margin-top:6px; text-align:center; }
+.chart-mes-valor { font-size:9px; color:var(--muted); font-family:'DM Mono',monospace; }
+
+/* ── FC por cobrar agrupado por cliente ── */
+.cobrar-panel { background:var(--bg2); border:1px solid var(--border); border-radius:12px; overflow:hidden; }
+.cobrar-scroll { max-height:340px; overflow-y:auto; }
+.cobrar-scroll::-webkit-scrollbar { width:4px; }
+.cobrar-scroll::-webkit-scrollbar-track { background:transparent; }
+.cobrar-scroll::-webkit-scrollbar-thumb { background:var(--border); border-radius:4px; }
+.cobrar-cliente-row {
+  padding:11px 18px; border-bottom:1px solid var(--border);
+  display:flex; align-items:center; justify-content:space-between;
+  cursor:pointer; transition:background 0.12s;
+}
+.cobrar-cliente-row:hover { background:rgba(255,255,255,0.025); }
+.cobrar-cliente-row:last-child { border-bottom:none; }
+.cobrar-cliente-name { font-size:13px; font-weight:500; }
+.cobrar-cliente-empresa { font-size:10px; color:var(--muted); margin-top:1px; }
+.cobrar-chips { display:flex; gap:6px; align-items:center; flex-wrap:wrap; justify-content:flex-end; }
+.cobrar-chip {
+  padding:2px 8px; border-radius:4px; font-size:11px;
+  font-family:'DM Mono',monospace; font-weight:500;
+}
+.cobrar-chip.vencida { background:rgba(239,68,68,0.15); color:var(--red); }
+.cobrar-chip.normal  { background:rgba(59,130,246,0.12); color:var(--blue); }
+.cobrar-total { font-family:'DM Mono',monospace; font-size:14px; font-weight:600; color:var(--text); }
+
+/* ── Alertas ── */
+.alerta-row {
+  display:flex; align-items:flex-start; gap:14px; padding:12px 20px;
+  border-bottom:1px solid var(--border); text-decoration:none; transition:background 0.1s;
+}
+.alerta-row:hover { background:rgba(255,255,255,0.02); }
+.alerta-row:last-child { border-bottom:none; }
+
+/* ── Top clientes ── */
+.top-cli-row {
+  display:flex; align-items:center; gap:12px; padding:10px 18px;
+  border-bottom:1px solid var(--border);
+}
+.top-cli-row:last-child { border-bottom:none; }
+.top-cli-num { font-size:11px; color:var(--muted); font-family:'DM Mono',monospace; width:16px; flex-shrink:0; }
+.top-cli-bar-wrap { flex:1; height:6px; background:var(--bg3); border-radius:4px; overflow:hidden; }
+.top-cli-bar { height:100%; border-radius:4px; background:var(--blue); transition:width 0.5s; }
+.top-cli-monto { font-family:'DM Mono',monospace; font-size:12px; color:var(--text); min-width:90px; text-align:right; }
+
+/* ── Proyectos activos ── */
+.proy-row { padding:10px 18px; border-bottom:1px solid var(--border); display:flex; align-items:center; justify-content:space-between; }
+.proy-row:last-child { border-bottom:none; }
+
+/* ── Grid bottom ── */
+.grid-2 { display:grid; grid-template-columns:1fr 1fr; gap:14px; }
+.grid-3 { display:grid; grid-template-columns:1fr 1fr 1fr; gap:14px; }
+.panel  { background:var(--bg2); border:1px solid var(--border); border-radius:12px; overflow:hidden; }
+.panel-header { padding:14px 18px; border-bottom:1px solid var(--border); display:flex; align-items:center; justify-content:space-between; }
+.panel-header h3 { font-size:14px; font-weight:500; }
+.empty { padding:32px; text-align:center; color:var(--muted); font-size:13px; }
+
+.mob-header { display:none; }
+@media(max-width:900px) {
+  .kpi-grid     { grid-template-columns:repeat(3,1fr); }
+  .kpi-grid-4   { grid-template-columns:repeat(2,1fr); }
+  .balance-grid { grid-template-columns:1fr; }
+  .grid-2       { grid-template-columns:1fr; }
+  .grid-3       { grid-template-columns:1fr; }
+  .filtro-bar   { flex-wrap:wrap; gap:8px; }
+  .periodo-label { margin-left:0; }
+}
+@media(max-width:600px) {
+  .kpi-grid { grid-template-columns:repeat(2,1fr); }
+  .main { margin-left:0; padding:14px; }
+  .mob-header { display:flex!important; align-items:center; justify-content:space-between; margin-bottom:14px; }
+}
+</style>
+</head>
+<body>
+
+<div class="overlay" id="overlay" onclick="ERP.closeSidebar()"></div>
+<div id="sidebar-root"></div>
+
+<main class="main">
+
+  <!-- Mobile header -->
+  <div class="mob-header">
+    <button onclick="ERP.toggleSidebar()" style="background:none;border:none;cursor:pointer;padding:4px">
+      <svg width="22" height="22" fill="none" stroke="#e8eaf0" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 12h16M4 18h16"/></svg>
+    </button>
+    <span style="font-size:14px;font-weight:600">Dashboard</span>
+    <span style="font-size:12px;color:var(--muted)" id="fecha-mobile"></span>
+  </div>
+
+  <!-- Header -->
+  <div class="dash-header">
+    <div class="dash-title">
+      <h2>Dashboard</h2>
+      <p id="fecha-texto"></p>
+    </div>
+  </div>
+
+  <!-- Barra de filtros -->
+  <div class="filtro-bar">
+    <div class="period-btns">
+      <button class="period-btn active" data-periodo="general" onclick="setPeriodo('general',this)">General</button>
+      <button class="period-btn" data-periodo="mes"   onclick="setPeriodo('mes',this)">Este mes</button>
+      <button class="period-btn" data-periodo="mes_ant" onclick="setPeriodo('mes_ant',this)">Mes anterior</button>
+      <button class="period-btn" data-periodo="trim"  onclick="setPeriodo('trim',this)">Trimestre</button>
+      <button class="period-btn" data-periodo="sem"   onclick="setPeriodo('sem',this)">Semestre</button>
+      <button class="period-btn" data-periodo="anio"  onclick="setPeriodo('anio',this)">Año</button>
+      <button class="period-btn" data-periodo="custom" onclick="setPeriodo('custom',this)">Personalizado</button>
+    </div>
+    <div class="custom-range" id="custom-range" style="display:none">
+      <input type="date" id="f-desde" onchange="recargar()">
+      <span style="color:var(--muted);font-size:12px">→</span>
+      <input type="date" id="f-hasta" onchange="recargar()">
+    </div>
+    <div class="sep"></div>
+    <div class="emp-btns">
+      <button class="emp-btn active" onclick="setEmpresa('todas',this)">Ambas</button>
+      <button class="emp-btn" onclick="setEmpresa('a1000000-0000-0000-0000-000000000001',this)">Hidromec</button>
+      <button class="emp-btn" onclick="setEmpresa('a2000000-0000-0000-0000-000000000002',this)">Placemem</button>
+    </div>
+    <div class="periodo-label" id="periodo-label">Vista general</div>
+  </div>
+
+  <!-- ═══════════════════════════════════ VISTA GENERAL ═══════════════════════════════════ -->
+  <div id="vista-general">
+
+    <!-- KPIs fila 1: financiero del mes en curso -->
+    <div class="kpi-grid" id="kpi-general-top">
+      <div class="kpi-card blue">
+        <div class="kpi-label">Facturación del mes</div>
+        <div class="kpi-value" id="g-fac-mes">—</div>
+        <div class="kpi-sub" id="g-fac-mes-sub"></div>
+      </div>
+      <div class="kpi-card green">
+        <div class="kpi-label">Cobrado el mes</div>
+        <div class="kpi-value" id="g-cob-mes">—</div>
+      </div>
+      <div class="kpi-card red">
+        <div class="kpi-label">Gastos del mes</div>
+        <div class="kpi-value" id="g-egr-mes">—</div>
+        <div class="kpi-sub" id="g-egr-sub"></div>
+      </div>
+      <div class="kpi-card orange">
+        <div class="kpi-label">Resultado del mes</div>
+        <div class="kpi-value" id="g-res-mes">—</div>
+      </div>
+      <div class="kpi-card teal">
+        <div class="kpi-label">Facturación del año</div>
+        <div class="kpi-value" id="g-fac-anio">—</div>
+        <div class="kpi-sub" id="g-anio-sub"></div>
+      </div>
+    </div>
+
+    <!-- KPIs fila 2: cuentas -->
+    <div class="kpi-grid kpi-grid-4" style="margin-bottom:20px">
+      <div class="kpi-card purple">
+        <div class="kpi-label">Por cobrar (total)</div>
+        <div class="kpi-value" id="g-x-cob">—</div>
+        <div class="kpi-sub">FC pendientes sin vencer</div>
+      </div>
+      <div class="kpi-card red">
+        <div class="kpi-label">FC vencidas</div>
+        <div class="kpi-value" id="g-venc-monto">—</div>
+        <div class="kpi-sub" id="g-venc-count">Sin cobrar fuera de plazo</div>
+      </div>
+      <div class="kpi-card orange">
+        <div class="kpi-label">Por pagar (egresos)</div>
+        <div class="kpi-value" id="g-x-pag">—</div>
+        <div class="kpi-sub">Compras sin pagar</div>
+      </div>
+      <div class="kpi-card teal">
+        <div class="kpi-label">Remitos sin facturar</div>
+        <div class="kpi-value" id="g-remitos">—</div>
+        <div class="kpi-sub" id="g-remitos-sub">Cuenta a favor — emitidos / aceptados</div>
+      </div>
+    </div>
+
+    <!-- Gráfico + FC por cobrar -->
+    <div class="grid-2" style="margin-bottom:14px">
+
+      <!-- Gráfico últimos 6 meses -->
+      <div class="chart-panel">
+        <div class="chart-panel-header">
+          <h3>Facturación últimos 6 meses</h3>
+          <div class="chart-legend">
+            <div class="legend-item"><div class="legend-dot" style="background:var(--blue)"></div>Hidromec</div>
+            <div class="legend-item"><div class="legend-dot" style="background:var(--teal)"></div>Placemem</div>
+          </div>
+        </div>
+        <div class="chart-body">
+          <div class="chart-wrapper" id="chart-general" style="height:140px">
+            <div class="spinner-wrap"><div class="spinner"></div></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- FC por cobrar agrupado por cliente -->
+      <div class="cobrar-panel">
+        <div class="panel-header">
+          <h3>Por cobrar — por cliente</h3>
+          <span id="g-cobrar-total" style="font-family:'DM Mono',monospace;font-size:13px;color:var(--blue)"></span>
+        </div>
+        <div class="cobrar-scroll" id="cobrar-lista">
+          <div class="spinner-wrap"><div class="spinner"></div>Cargando...</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Top clientes + Proyectos activos + Alertas -->
+    <div class="grid-3" style="margin-bottom:14px">
+
+      <div class="panel">
+        <div class="panel-header">
+          <h3>Top clientes del año</h3>
+          <span style="font-size:11px;color:var(--muted)" id="top-anio-label"></span>
+        </div>
+        <div id="top-clientes-general">
+          <div class="spinner-wrap"><div class="spinner"></div></div>
+        </div>
+      </div>
+
+      <div class="panel" id="panel-alertas" style="display:none">
+        <div class="panel-header" style="background:rgba(239,68,68,0.06);border-bottom-color:rgba(239,68,68,0.15)">
+          <h3 style="color:var(--red)">⚠ Alertas</h3>
+          <span id="alertas-count" style="font-size:11px;color:var(--muted)"></span>
+        </div>
+        <div id="alertas-lista" style="max-height:280px;overflow-y:auto"></div>
+      </div>
+
+    </div>
+
+  </div><!-- /vista-general -->
+
+  <!-- ═══════════════════════════════════ VISTA PERÍODO ═══════════════════════════════════ -->
+  <div id="vista-periodo">
+
+    <!-- KPIs del período -->
+    <div class="kpi-grid kpi-grid-4" style="margin-bottom:14px">
+      <div class="kpi-card blue">
+        <div class="kpi-label">Facturado</div>
+        <div class="kpi-value" id="p-fac">—</div>
+        <div class="kpi-sub" id="p-fac-sub"></div>
+      </div>
+      <div class="kpi-card green">
+        <div class="kpi-label">Cobrado (caja)</div>
+        <div class="kpi-value" id="p-cob">—</div>
+        <div class="kpi-sub">De lo facturado</div>
+      </div>
+      <div class="kpi-card red">
+        <div class="kpi-label">Total egresos</div>
+        <div class="kpi-value" id="p-egr-total">—</div>
+        <div class="kpi-sub" id="p-egr-total-sub"></div>
+      </div>
+      <div class="kpi-card orange">
+        <div class="kpi-label">Resultado neto</div>
+        <div class="kpi-value" id="p-resultado">—</div>
+      </div>
+    </div>
+
+    <!-- Barra resultado -->
+    <div class="resultado-bar" id="resultado-bar">
+      <div class="resultado-bar-left">
+        <h3>Resultado del período</h3>
+        <div class="monto" id="p-res-monto">—</div>
+        <div style="font-size:12px;color:var(--muted);margin-top:4px" id="p-res-label"></div>
+      </div>
+      <div class="resultado-bar-right">
+        <div class="bar-comparativa">
+          <div class="bar-comp-ing" id="bar-ing" style="width:50%"></div>
+          <div class="bar-comp-egr" id="bar-egr" style="width:50%"></div>
+        </div>
+        <div class="bar-comp-labels">
+          <span id="bar-label-ing">Ingresos</span>
+          <span id="bar-label-egr">Egresos</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- Balance desglosado -->
+    <div class="balance-grid" style="margin-bottom:14px">
+
+      <!-- Ingresos -->
+      <div class="balance-panel">
+        <div class="balance-panel-header">
+          <h3 style="color:var(--green)">↑ Ingresos del período</h3>
+          <div class="balance-total" style="color:var(--green)" id="b-ing-total">—</div>
+        </div>
+        <div id="b-ing-rows">
+          <div class="spinner-wrap"><div class="spinner"></div></div>
+        </div>
+      </div>
+
+      <!-- Egresos -->
+      <div class="balance-panel">
+        <div class="balance-panel-header">
+          <h3 style="color:var(--red)">↓ Egresos del período</h3>
+          <div class="balance-total" style="color:var(--red)" id="b-egr-total">—</div>
+        </div>
+        <div id="b-egr-rows">
+          <div class="spinner-wrap"><div class="spinner"></div></div>
+        </div>
+      </div>
+
+    </div>
+
+    <!-- Gráfico período + Top clientes período -->
+    <div class="grid-2" style="margin-bottom:14px">
+
+      <div class="chart-panel">
+        <div class="chart-panel-header">
+          <h3>Ingresos vs Egresos</h3>
+          <div class="chart-legend">
+            <div class="legend-item"><div class="legend-dot" style="background:var(--green)"></div>Ingresos</div>
+            <div class="legend-item"><div class="legend-dot" style="background:var(--red)"></div>Egresos</div>
+          </div>
+        </div>
+        <div class="chart-body">
+          <div class="chart-wrapper" id="chart-periodo" style="height:140px">
+            <div class="spinner-wrap"><div class="spinner"></div></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="panel">
+        <div class="panel-header">
+          <h3>Top clientes del período</h3>
+          <span style="font-size:11px;color:var(--muted)" id="top-periodo-label"></span>
+        </div>
+        <div id="top-clientes-periodo">
+          <div class="spinner-wrap"><div class="spinner"></div></div>
+        </div>
+      </div>
+
+    </div>
+
+    <!-- FC pendientes del período agrupadas por cliente -->
+    <div class="panel" style="margin-bottom:14px">
+      <div class="panel-header">
+        <h3>FC por cobrar del período — por cliente</h3>
+        <span id="p-cobrar-total" style="font-family:'DM Mono',monospace;font-size:13px;color:var(--blue)"></span>
+      </div>
+      <div class="cobrar-scroll" id="cobrar-lista-periodo" style="max-height:260px">
+        <div class="spinner-wrap"><div class="spinner"></div></div>
+      </div>
+    </div>
+
+  </div><!-- /vista-periodo -->
+
+</main>
+
+<script>
+// ══════════════════════════════════════════════════════════════
+// DASHBOARD — JS limpio y revisado
+// Reglas:
+//   1. Todas las queries directas a Supabase usan await {data,error}
+//   2. Nunca se usa empId vacío '' — siempre null o el uuid
+//   3. getCobros usa FacturasAPI que ya funciona
+//   4. sueldos, pagos_impuestos, impuestos_varios, planes → helpers seguros
+//   5. Sin conflictos de nombre de variables en callbacks
+// ══════════════════════════════════════════════════════════════
+
+// ── Estado global ─────────────────────────────────────────────
+let periodoActivo = 'general';
+let empresaActiva = 'todas';
+
+// ── Helpers de fechas ──────────────────────────────────────────
+function getFechas() {
+  const now = new Date();
+  const y = now.getFullYear();
+  const mo = now.getMonth(); // 0-based
+
+  const mesStr = (yr, mn) => {
+    // mn es 1-based
+    const last = new Date(yr, mn, 0).getDate();
+    const m2 = String(mn).padStart(2,'0');
+    return { ini: `${yr}-${m2}-01`, fin: `${yr}-${m2}-${String(last).padStart(2,'0')}` };
+  };
+
+  if (periodoActivo === 'mes') {
+    return { ...mesStr(y, mo+1), anioIni:`${y}-01-01`, anioFin:`${y}-12-31` };
+  }
+  if (periodoActivo === 'mes_ant') {
+    const mn = mo === 0 ? 12 : mo;
+    const yr = mo === 0 ? y-1 : y;
+    return mesStr(yr, mn);
+  }
+  if (periodoActivo === 'trim') {
+    const start = new Date(y, mo-2, 1);
+    const { fin } = mesStr(y, mo+1);
+    return { ini: `${start.getFullYear()}-${String(start.getMonth()+1).padStart(2,'0')}-01`, fin };
+  }
+  if (periodoActivo === 'sem') {
+    const start = new Date(y, mo-5, 1);
+    const { fin } = mesStr(y, mo+1);
+    return { ini: `${start.getFullYear()}-${String(start.getMonth()+1).padStart(2,'0')}-01`, fin };
+  }
+  if (periodoActivo === 'anio') {
+    return { ini: `${y}-01-01`, fin: `${y}-12-31` };
+  }
+  if (periodoActivo === 'custom') {
+    const desde = document.getElementById('f-desde').value;
+    const hasta = document.getElementById('f-hasta').value;
+    if (!desde || !hasta) return null;
+    return { ini: desde, fin: hasta };
+  }
+  // 'general' → mes en curso + año completo para KPIs anuales
+  return { ...mesStr(y, mo+1), anioIni:`${y}-01-01`, anioFin:`${y}-12-31` };
+}
+
+function getEmpId() {
+  return empresaActiva === 'todas' ? null : empresaActiva;
+}
+
+function labelPeriodo() {
+  const f = getFechas();
+  if (!f) return 'Sin rango';
+  const opts = { month:'long', year:'numeric' };
+  if (periodoActivo === 'general')  return 'Vista general · ' + new Date(f.ini+'T12:00:00').toLocaleDateString('es-AR', opts);
+  if (periodoActivo === 'mes')      return new Date(f.ini+'T12:00:00').toLocaleDateString('es-AR', opts);
+  if (periodoActivo === 'mes_ant')  return 'Mes ant: ' + new Date(f.ini+'T12:00:00').toLocaleDateString('es-AR', opts);
+  if (periodoActivo === 'trim')     return 'Trim: ' + fmtF(f.ini) + ' — ' + fmtF(f.fin);
+  if (periodoActivo === 'sem')      return 'Sem: '  + fmtF(f.ini) + ' — ' + fmtF(f.fin);
+  if (periodoActivo === 'anio')     return 'Año ' + new Date().getFullYear();
+  if (periodoActivo === 'custom')   return fmtF(f.ini) + ' — ' + fmtF(f.fin);
+  return '';
+}
+
+// ── Navegación ─────────────────────────────────────────────────
+function setPeriodo(p, btn) {
+  periodoActivo = p;
+  document.querySelectorAll('.period-btn').forEach(b => b.classList.remove('active'));
+  if (btn) btn.classList.add('active');
+  document.getElementById('custom-range').style.display = (p === 'custom') ? 'flex' : 'none';
+  recargar();
+}
+
+function setEmpresa(id, btn) {
+  empresaActiva = id;
+  document.querySelectorAll('.emp-btn').forEach(b => b.classList.remove('active'));
+  btn.classList.add('active');
+  recargar();
+}
+
+function recargar() {
+  document.getElementById('periodo-label').textContent = labelPeriodo();
+  const esGeneral = periodoActivo === 'general';
+  document.getElementById('vista-general').style.display = esGeneral ? 'block' : 'none';
+  document.getElementById('vista-periodo').style.display = esGeneral ? 'none' : 'block';
+  if (esGeneral) cargarGeneral();
+  else           cargarPeriodo();
+}
+
+// ── Helper suma ────────────────────────────────────────────────
+function sumArr(arr, campo) {
+  const getter = typeof campo === 'function' ? campo : (r) => r[campo];
+  return (arr||[]).reduce((s, r) => s + Number(getter(r) || 0), 0);
+}
+
+// Monto real que aporta una fila de facturas_emitidas a un total de ingresos:
+//  - Una NC nunca suma aparte: su efecto ya vive en monto_nc_acumulado de la
+//    factura que cancela (total o parcialmente). Sumarla de nuevo sería
+//    contar el mismo crédito dos veces.
+//  - Una factura normal/FCE aporta su monto_total MENOS lo que ya se le
+//    acreditó por NC (si una FCE de $100 tiene una NC de $100, aporta $0 —
+//    no $100 de ingreso más $100 de NC restados en otro lado).
+function montoNetoFactura(r) {
+  if (r.tipo === 'NC') return 0;
+  const bruto = Number(r.monto_total || 0);
+  const brutoArs = Number(r.monto_total_ars || r.monto_total || 0); // ARS real, aunque esté en USD
+  const acum = Number(r.monto_nc_acumulado || 0); // guardado en la MISMA moneda que la factura
+  const acumArs = bruto ? brutoArs * (acum / bruto) : 0;
+  return brutoArs - acumArs;
+}
+
+function setText(id, val) {
+  const el = document.getElementById(id);
+  if (el) el.textContent = val;
+}
+
+// ══════════════════════════════════════════════════════════════
+// QUERIES SEGURAS — todas manejan {data,error} correctamente
+// ══════════════════════════════════════════════════════════════
+
+async function qCobros(empId, ini, fin) {
+  try {
+    const { data, error } = await db.from('cobros')
+      .select('monto,fecha,empresa_id')
+      .gte('fecha', ini).lte('fecha', fin);
+    if (error) { console.warn('cobros:', error.message); return []; }
+    const rows = data || [];
+    return empId ? rows.filter(r => r.empresa_id === empId) : rows;
+  } catch(e) { return []; }
+}
+
+async function qSueldos(empId, mesIni, mesFin, extraCols) {
+  try {
+    const cols = extraCols ? `monto_bruto,periodo,tipo,empresa_id` : `monto_bruto,periodo,empresa_id`;
+    const { data, error } = await db.from('sueldos')
+      .select(cols)
+      .gte('periodo', mesIni).lte('periodo', mesFin);
+    if (error) { console.warn('sueldos:', error.message); return []; }
+    const rows = data || [];
+    return empId ? rows.filter(r => r.empresa_id === empId) : rows;
+  } catch(e) { return []; }
+}
+
+async function qPagosImp(empId, ini, fin, extraCols) {
+  try {
+    const cols = extraCols ? `monto,tipo,fecha_pago,empresa_id` : `monto,fecha_pago,empresa_id`;
+    const { data, error } = await db.from('pagos_impuestos')
+      .select(cols)
+      .gte('fecha_pago', ini).lte('fecha_pago', fin);
+    if (error) { console.warn('pagos_impuestos:', error.message); return []; }
+    const rows = data || [];
+    return empId ? rows.filter(r => r.empresa_id === empId) : rows;
+  } catch(e) { return []; }
+}
+
+async function qImpVarios(empId, ini, fin, extraCols) {
+  try {
+    const cols = extraCols ? `monto,tipo,fecha,empresa_id` : `monto,fecha,empresa_id`;
+    const { data, error } = await db.from('impuestos_varios')
+      .select(cols)
+      .eq('pagado', true)
+      .gte('fecha', ini).lte('fecha', fin);
+    if (error) { console.warn('impuestos_varios:', error.message); return []; }
+    const rows = data || [];
+    return empId ? rows.filter(r => r.empresa_id === empId) : rows;
+  } catch(e) { return []; }
+}
+
+async function qPlanes(empId, mesIni, mesFin) {
+  try {
+    const { data, error } = await db.from('planes_pago_afip')
+      .select('monto_cuota,periodo,empresa_id')
+      .eq('pagado', true)
+      .gte('periodo', mesIni).lte('periodo', mesFin);
+    if (error) { console.warn('planes_pago_afip:', error.message); return []; }
+    const rows = data || [];
+    return empId ? rows.filter(r => r.empresa_id === empId) : rows;
+  } catch(e) { return []; }
+}
+
+async function qEgresos(empId, ini, fin) {
+  try {
+    const { data, error } = await db.from('egresos')
+      .select('monto,fecha_egreso,empresa_id')
+      .eq('pagado', true)
+      .gte('fecha_egreso', ini).lte('fecha_egreso', fin);
+    if (error) { console.warn('egresos grafico:', error.message); return []; }
+    const rows = data || [];
+    return empId ? rows.filter(r => r.empresa_id === empId) : rows;
+  } catch(e) { return []; }
+}
+
+async function qRetenciones(empId, ini, fin, extraCols) {
+  try {
+    const cols = extraCols ? `monto,tipo,fecha,empresa_id` : `monto,fecha,empresa_id`;
+    const { data, error } = await db.from('retenciones')
+      .select(cols)
+      .gte('fecha', ini).lte('fecha', fin);
+    if (error) { console.warn('retenciones:', error.message); return []; }
+    const rows = data || [];
+    return empId ? rows.filter(r => r.empresa_id === empId) : rows;
+  } catch(e) { return []; }
+}
+
+// ══════════════════════════════════════════════════════════════
+// VISTA GENERAL
+// ══════════════════════════════════════════════════════════════
+
+async function cargarGeneral() {
+  const fechas = getFechas();
+  if (!fechas) return;
+  console.log('[dash] cargarGeneral', fechas);
+  try {
+    await Promise.all([
+      cargarKPIsGeneral(fechas),
+      cargarGraficoGeneral(),
+      cargarCobrarCliente(null, null, 'cobrar-lista', 'g-cobrar-total'),
+      cargarTopClientes(fechas.anioIni, fechas.anioFin, 'top-clientes-general', 'top-anio-label'),
+      cargarAlertas(),
+    ]);
+    console.log('[dash] cargarGeneral OK');
+  } catch(e) {
+    console.error('[dash] cargarGeneral ERROR:', e);
+  }
+}
+
+async function cargarKPIsGeneral(fechas) {
+  try {
+    const empId  = getEmpId();
+    const { ini, fin, anioIni, anioFin } = fechas;
+    const mesIni = ini.substring(0, 7);
+    const hoyStr = hoy();
+
+    const [
+      facMes, cobMes, egrMes, facAnio,
+      vencidas, xPagar, remitosP,
+      sueldos, pagosImp, impVarios, planes, retMes
+    ] = await Promise.all([
+      FacturasAPI.getFacturas({ empresaId: empId||undefined, excluirAnuladas:true, fechaDesde:ini, fechaHasta:fin }),
+      qCobros(empId, ini, fin),
+      EgresosAPI.getEgresos({ empresaId: empId||undefined, pagado:true, fechaDesde:ini, fechaHasta:fin }),
+      FacturasAPI.getFacturas({ empresaId: empId||undefined, excluirAnuladas:true, fechaDesde:anioIni, fechaHasta:anioFin }),
+      FacturasAPI.getFacturasVencidasDetalle(200),
+      EgresosAPI.getEgresos({ empresaId: empId||undefined, pagado:false }),
+      RemitosAPI.getRemitoPendienteDashboard(),
+      qSueldos(empId, mesIni, mesIni),
+      qPagosImp(empId, ini, fin),
+      qImpVarios(empId, ini, fin),
+      qPlanes(empId, mesIni, mesIni),
+      qRetenciones(empId, ini, fin),
+    ]);
+
+    // Filtrar vencidas / x pagar / remitos si hay empresa seleccionada
+    const vencFilt  = empId ? (vencidas||[]).filter(r => r.empresa_id === empId) : (vencidas||[]);
+    const xPagFilt  = empId ? (xPagar||[]).filter(r => r.empresa_id === empId)   : (xPagar||[]);
+    const remFilt   = empId ? (remitosP||[]).filter(r => r.empresa_id === empId) : (remitosP||[]);
+
+    // FC pendientes de cobro (no vencidas) — de facAnio filtramos en memoria
+    const facPend = (facAnio||[]).filter(r =>
+      r.estado !== 'cobrada' && r.estado !== 'anulada' &&
+      (r.fecha_cobro_estimada || '9999') >= hoyStr
+    );
+
+    const totalFac   = sumArr(facMes,    montoNetoFactura);
+    const totalCob   = sumArr(cobMes,    'monto');
+    const totalEgr   = sumArr(egrMes,    'monto');
+    const totalSue   = sumArr(sueldos,   'monto_bruto');
+    const totalImpP  = sumArr(pagosImp,  'monto');
+    const totalImpV  = sumArr(impVarios, 'monto');
+    const totalPlan  = sumArr(planes,    'monto_cuota');
+    const totalRet   = sumArr(retMes,    'monto');
+    const totalGasto = totalEgr + totalSue + totalImpP + totalImpV + totalPlan + totalRet;
+    const resultado  = totalCob - totalGasto;
+
+    // Renderizar KPIs fila 1
+    setText('g-fac-mes', fmt(totalFac));
+    setText('g-fac-mes-sub', (facMes||[]).filter(r=>r.tipo!=='NC').length + ' facturas');
+    setText('g-cob-mes', fmt(totalCob));
+    setText('g-egr-mes', fmt(totalGasto));
+    const sub = [];
+    if (totalEgr  > 0) sub.push('Compras '  + fmt(totalEgr));
+    if (totalSue  > 0) sub.push('Sueldos '  + fmt(totalSue));
+    if (totalImpP + totalImpV + totalPlan > 0)
+      sub.push('Imp. ' + fmt(totalImpP + totalImpV + totalPlan));
+    if (totalRet  > 0) sub.push('Ret. ' + fmt(totalRet));
+    setText('g-egr-sub', sub.join(' · '));
+
+    const resEl = document.getElementById('g-res-mes');
+    if (resEl) {
+      resEl.textContent = fmt(resultado);
+      resEl.className   = 'kpi-value ' + (resultado >= 0 ? 'pos' : 'neg');
+    }
+
+    // Facturación año
+    setText('g-fac-anio', fmt(sumArr(facAnio, montoNetoFactura)));
+    setText('g-anio-sub', 'Año ' + new Date().getFullYear());
+
+    // Fila 2 — cuentas
+    setText('g-x-cob',      fmt(sumArr(facPend,  montoNetoFactura)));
+    setText('g-venc-monto',  fmt(sumArr(vencFilt, montoNetoFactura)));
+    setText('g-venc-count',  vencFilt.length + ' facturas vencidas');
+    setText('g-x-pag',       fmt(sumArr(xPagFilt, 'monto')));
+    const totalRemitos = sumArr(remFilt, 'total_valorizado');
+    setText('g-remitos', fmt(totalRemitos));
+    setText('g-remitos-sub', remFilt.length + ' remito' + (remFilt.length!==1?'s':'') + ' pendiente' + (remFilt.length!==1?'s':'') + ' de facturar');
+
+  } catch(e) {
+    console.error('cargarKPIsGeneral:', e);
+    manejarError(e, 'KPIs generales');
+  }
+}
+
+async function cargarGraficoGeneral() {
+  const el = document.getElementById('chart-general');
+  try {
+    const now = new Date();
+    let yr = now.getFullYear(), mn = now.getMonth() + 1 - 5;
+    if (mn <= 0) { mn += 12; yr -= 1; }
+    const desde = `${yr}-${String(mn).padStart(2,'0')}-01`;
+    const empId = getEmpId();
+    const data  = await FacturasAPI.getFacturaMensual(empId, desde, hoy());
+
+    const agg = {};
+    (data||[]).forEach(r => {
+      const mes = r.fecha_emision.substring(0, 7);
+      const emp = r.empresas?.nombre || '—';
+      const k   = mes + '|' + emp;
+      if (!agg[k]) agg[k] = { mes, empresa: emp, total: 0 };
+      agg[k].total += montoNetoFactura(r);
+    });
+
+    const rows  = Object.values(agg);
+    const meses = [...new Set(rows.map(r => r.mes))].sort().slice(-6);
+    const maxV  = Math.max(...rows.map(r => r.total), 1);
+    const H     = 130;
+
+    el.innerHTML = meses.map(m => {
+      const hidro = rows.find(r => r.mes === m && r.empresa === 'Hidromec');
+      const place = rows.find(r => r.mes === m && r.empresa === 'Placemem');
+      const hH    = Math.round(((hidro?.total||0) / maxV) * H);
+      const pH    = Math.round(((place?.total||0) / maxV) * H);
+      const total = (hidro?.total||0) + (place?.total||0);
+      const label = new Date(m+'-01T12:00:00').toLocaleDateString('es-AR',{month:'short'});
+      const mostH = empresaActiva !== 'a2000000-0000-0000-0000-000000000002';
+      const mostP = empresaActiva !== 'a1000000-0000-0000-0000-000000000001';
+      return `<div class="chart-col">
+        <div style="font-size:9px;color:var(--muted);font-family:'DM Mono',monospace;margin-bottom:4px">${total>0?fmt(total).replace('$','').trim():''}</div>
+        <div style="display:flex;gap:3px;align-items:flex-end;height:${H}px;width:100%">
+          ${mostH&&hH>0?`<div style="flex:1;height:${hH}px;background:var(--blue);border-radius:3px 3px 0 0" title="Hidromec: ${fmt(hidro?.total||0)}"></div>`:''}
+          ${mostP&&pH>0?`<div style="flex:1;height:${pH}px;background:var(--teal);border-radius:3px 3px 0 0" title="Placemem: ${fmt(place?.total||0)}"></div>`:''}
+          ${!hH&&!pH?`<div style="flex:1;height:4px;background:var(--border);border-radius:2px;align-self:flex-end"></div>`:''}
+        </div>
+        <div class="chart-mes-label">${label}</div>
+      </div>`;
+    }).join('');
+  } catch(e) {
+    console.error('grafico general:', e);
+    el.innerHTML = '<div class="empty">Sin datos</div>';
+  }
+}
+
+async function cargarCobrarCliente(fechaDesde, fechaHasta, elId, totalElId) {
+  const el = document.getElementById(elId);
+  try {
+    const empId = getEmpId();
+    const todasFac = await FacturasAPI.getFacturas({
+      empresaId: empId||undefined,
+      excluirAnuladas: true,
+    });
+    let pendientes = (todasFac||[]).filter(r => r.estado !== 'cobrada' && r.estado !== 'anulada');
+
+    // Si se pasó rango, filtrar por fecha de emisión
+    if (fechaDesde && fechaHasta) {
+      pendientes = pendientes.filter(r =>
+        (r.fecha_emision||'') >= fechaDesde && (r.fecha_emision||'') <= fechaHasta
+      );
+    }
+
+    const hoyStr = hoy();
+    const por    = {};
+    pendientes.forEach(r => {
+      const nombre = r.clientes?.nombre || 'Sin cliente';
+      const emp    = r.empresas?.nombre || '';
+      const k      = nombre + '|' + (r.empresa_id||'');
+      if (!por[k]) por[k] = { cliente:nombre, empresa:emp, total:0, vencidas:0, normales:0 };
+      por[k].total += montoNetoFactura(r);
+      if ((r.fecha_cobro_estimada||'9999') < hoyStr) por[k].vencidas++;
+      else                                            por[k].normales++;
+    });
+
+    const rows    = Object.values(por).sort((a, b) => b.total - a.total);
+    const totalG  = sumArr(rows, 'total');
+    if (totalElId) setText(totalElId, fmt(totalG));
+
+    if (!rows.length) { el.innerHTML = '<div class="empty">Sin facturas pendientes</div>'; return; }
+
+    el.innerHTML = rows.map(r => `
+      <div class="cobrar-cliente-row">
+        <div>
+          <div class="cobrar-cliente-name">${r.cliente}</div>
+          <div class="cobrar-cliente-empresa">${r.empresa}</div>
+        </div>
+        <div class="cobrar-chips">
+          ${r.vencidas > 0 ? `<span class="cobrar-chip vencida">${r.vencidas} vencida${r.vencidas>1?'s':''}</span>` : ''}
+          ${r.normales > 0 ? `<span class="cobrar-chip normal">${r.normales} pendiente${r.normales>1?'s':''}</span>` : ''}
+          <div class="cobrar-total" style="color:${r.vencidas>0?'var(--red)':'var(--text)'}">${fmt(r.total)}</div>
+        </div>
+      </div>`).join('');
+  } catch(e) {
+    console.error('cobrar cliente:', e);
+    el.innerHTML = '<div class="empty">Error al cargar</div>';
+  }
+}
+
+async function cargarTopClientes(desde, hasta, elId, labelId) {
+  const el = document.getElementById(elId);
+  try {
+    const empId = getEmpId();
+    const data  = await FacturasAPI.getFacturasPorCliente(empId, desde, hasta);
+    const agg   = {};
+    (data||[]).forEach(r => {
+      const k = (r.clientes?.nombre||'—') + '|' + (r.empresa_id||'');
+      if (!agg[k]) agg[k] = { cliente: r.clientes?.nombre||'—', empresa: r.empresas?.nombre||'—', total:0, cant:0 };
+      agg[k].total += montoNetoFactura(r);
+      agg[k].cant++;
+    });
+    const top  = Object.values(agg).sort((a, b) => b.total - a.total).slice(0, 7);
+    const maxV = top[0]?.total || 1;
+
+    if (labelId) setText(labelId, fmtF(desde) + ' – ' + fmtF(hasta));
+    if (!top.length) { el.innerHTML = '<div class="empty">Sin datos</div>'; return; }
+
+    el.innerHTML = top.map((r, i) => `
+      <div class="top-cli-row">
+        <div class="top-cli-num">${i+1}</div>
+        <div style="flex:1;min-width:0">
+          <div style="font-size:12px;font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${r.cliente}</div>
+          <div style="font-size:10px;color:var(--muted)">${r.empresa} · ${r.cant} fc</div>
+          <div class="top-cli-bar-wrap" style="margin-top:4px">
+            <div class="top-cli-bar" style="width:${Math.round((r.total/maxV)*100)}%"></div>
+          </div>
+        </div>
+        <div class="top-cli-monto">${fmt(r.total)}</div>
+      </div>`).join('');
+  } catch(e) {
+    console.error('top clientes:', e);
+    el.innerHTML = '<div class="empty">Error al cargar</div>';
+  }
+}
+
+// ══════════════════════════════════════════════════════════════
+// VISTA PERÍODO
+// ══════════════════════════════════════════════════════════════
+
+async function cargarPeriodo() {
+  const fechas = getFechas();
+  if (!fechas) { toast('Seleccioná un rango de fechas', 'warn'); return; }
+  const { ini, fin } = fechas;
+  console.log('[dash] cargarPeriodo', { ini, fin, empId: getEmpId() });
+
+  // Resetear spinners en contenedores de periodo
+  ['b-ing-rows','b-egr-rows','chart-periodo','top-clientes-periodo','cobrar-lista-periodo'].forEach(function(id) {
+    const el = document.getElementById(id);
+    if (el) el.innerHTML = '<div class="spinner-wrap"><div class="spinner"></div>Cargando...</div>';
+  });
+
+  try {
+    await Promise.all([
+      cargarKPIsPeriodo(ini, fin),
+      cargarBalance(ini, fin),
+      cargarGraficoPeriodo(ini, fin),
+      cargarTopClientes(ini, fin, 'top-clientes-periodo', 'top-periodo-label'),
+      cargarCobrarCliente(ini, fin, 'cobrar-lista-periodo', 'p-cobrar-total'),
+    ]);
+    console.log('[dash] cargarPeriodo OK');
+  } catch(e) {
+    console.error('[dash] cargarPeriodo ERROR:', e);
+    const elErr = document.getElementById('b-ing-rows');
+    if (elErr) elErr.innerHTML = '<div style="padding:16px;color:var(--red);font-size:12px;font-family:monospace">Error: ' + e.message + '</div>';
+  }
+}
+
+async function cargarKPIsPeriodo(ini, fin) {
+  try {
+    const empId  = getEmpId();
+    const mesIni = ini.substring(0, 7);
+    const mesFin = fin.substring(0, 7);
+
+    const [facData, cobData, egrData, sueldosData, pagosImpData, impVarData, planesData, retData] = await Promise.all([
+      FacturasAPI.getFacturas({ empresaId: empId||undefined, excluirAnuladas:true, fechaDesde:ini, fechaHasta:fin }),
+      qCobros(empId, ini, fin),
+      EgresosAPI.getEgresos({ empresaId: empId||undefined, pagado:true, fechaDesde:ini, fechaHasta:fin }),
+      qSueldos(empId, mesIni, mesFin),
+      qPagosImp(empId, ini, fin),
+      qImpVarios(empId, ini, fin),
+      qPlanes(empId, mesIni, mesFin),
+      qRetenciones(empId, ini, fin),
+    ]);
+
+    const totalFac  = sumArr(facData,      montoNetoFactura);
+    const totalCob  = sumArr(cobData,      'monto');
+    const totalEgr  = sumArr(egrData,      'monto');
+    const totalSue  = sumArr(sueldosData,  'monto_bruto');
+    const totalImp  = sumArr(pagosImpData, 'monto') + sumArr(impVarData, 'monto') + sumArr(planesData, 'monto_cuota');
+    const totalRet  = sumArr(retData,      'monto');
+    const totalEgrT = totalEgr + totalSue + totalImp + totalRet;
+    // Resultado = facturado del período vs total egresos (no cobros — evita duplicar)
+    const resultado = totalFac - totalEgrT;
+
+    setText('p-fac',      fmt(totalFac));
+    setText('p-fac-sub',  (facData||[]).length + ' facturas emitidas');
+    setText('p-cob',      fmt(totalCob));  // KPI informativo — no suma al resultado
+    setText('p-egr-total', fmt(totalEgrT));
+    const sub = [];
+    if (totalEgr > 0) sub.push('Compras ' + fmt(totalEgr));
+    if (totalSue > 0) sub.push('Sueldos ' + fmt(totalSue));
+    if (totalImp > 0) sub.push('Imp. '    + fmt(totalImp));
+    if (totalRet > 0) sub.push('Ret. '    + fmt(totalRet));
+    setText('p-egr-total-sub', sub.join(' · '));
+
+    const resEl = document.getElementById('p-resultado');
+    if (resEl) {
+      resEl.textContent = fmt(Math.abs(resultado));
+      resEl.className   = 'kpi-value ' + (resultado >= 0 ? 'pos' : 'neg');
+    }
+
+    // Barra comparativa: facturado vs egresos
+    const resMontoEl = document.getElementById('p-res-monto');
+    if (resMontoEl) {
+      resMontoEl.textContent = fmt(Math.abs(resultado));
+      resMontoEl.style.color = resultado >= 0 ? 'var(--green)' : 'var(--red)';
+    }
+    setText('p-res-label', resultado >= 0 ? '↑ Resultado positivo del período' : '↓ Resultado negativo del período');
+
+    const maxR = Math.max(totalFac, totalEgrT, 1);
+    const elIng = document.getElementById('bar-ing');
+    const elEgr = document.getElementById('bar-egr');
+    if (elIng) elIng.style.width = Math.round((totalFac  / maxR) * 100) + '%';
+    if (elEgr) elEgr.style.width = Math.round((totalEgrT / maxR) * 100) + '%';
+    setText('bar-label-ing', 'Facturado ' + fmt(totalFac));
+    setText('bar-label-egr', 'Egresos '   + fmt(totalEgrT));
+
+  } catch(e) {
+    console.error('cargarKPIsPeriodo:', e);
+    manejarError(e, 'KPIs período');
+  }
+}
+
+async function cargarBalance(ini, fin) {
+  const elIng = document.getElementById('b-ing-rows');
+  const elEgr = document.getElementById('b-egr-rows');
+  try {
+    const empId  = getEmpId();
+    const mesIni = ini.substring(0, 7);
+    const mesFin = fin.substring(0, 7);
+
+    const [cobros, facPer, egresos, sueldos, pagosImp, impVarios, planes, retenciones] = await Promise.all([
+      qCobros(empId, ini, fin),
+      FacturasAPI.getFacturas({ empresaId: empId||undefined, excluirAnuladas:true, fechaDesde:ini, fechaHasta:fin }),
+      EgresosAPI.getEgresos({ empresaId: empId||undefined, pagado:true, fechaDesde:ini, fechaHasta:fin }),
+      qSueldos(empId, mesIni, mesFin, true),
+      qPagosImp(empId, ini, fin, true),
+      qImpVarios(empId, ini, fin, true),
+      qPlanes(empId, mesIni, mesFin),
+      qRetenciones(empId, ini, fin, true),
+    ]);
+
+    const totalCob = sumArr(cobros,  'monto');
+    const totalFac = sumArr(facPer,  montoNetoFactura);
+    // El ingreso del período = lo facturado (devengado)
+    // Los cobros se muestran solo como referencia de lo que ya ingresó en caja
+    setText('b-ing-total', fmt(totalFac));
+
+    const cobPct = totalFac > 0 ? Math.round((totalCob / totalFac) * 100) : 0;
+    elIng.innerHTML = `
+      <div class="balance-row">
+        <div class="balance-row-label"><div class="balance-row-dot" style="background:var(--blue)"></div>Facturas emitidas</div>
+        <div><span class="balance-row-value">${fmt(totalFac)}</span><span class="balance-row-pct">${(facPer||[]).length} fc</span></div>
+      </div>
+      ${totalCob > 0 ? `<div class="balance-row" style="padding-left:32px">
+        <div class="balance-row-label" style="color:var(--muted)">↳ Cobrado de ese total</div>
+        <div><span class="balance-row-value" style="color:var(--green);font-size:12px">${fmt(totalCob)}</span><span class="balance-row-pct">${cobPct}%</span></div>
+      </div>` : ''}
+      ${totalFac - totalCob > 0 ? `<div class="balance-row" style="padding-left:32px">
+        <div class="balance-row-label" style="color:var(--muted)">↳ Pendiente de cobro</div>
+        <div><span class="balance-row-value" style="color:var(--orange);font-size:12px">${fmt(totalFac - totalCob)}</span></div>
+      </div>` : ''}`;
+
+    // Egresos
+    const totalEgr  = sumArr(egresos,  'monto');
+    const totalSue  = sumArr(sueldos,  'monto_bruto');
+    const totalImpP = sumArr(pagosImp, 'monto');
+    const totalImpV = sumArr(impVarios,'monto');
+    const totalPlan = sumArr(planes,   'monto_cuota');
+    const totalRet  = sumArr(retenciones, 'monto');
+    const totalImp  = totalImpP + totalImpV + totalPlan;
+    const egrTotal  = totalEgr + totalSue + totalImp + totalRet;
+    setText('b-egr-total', fmt(egrTotal));
+
+    // Desglose impuestos por tipo
+    const IMP_LABELS = {
+      iva:'IVA', iibb:'IIBB', f931:'F931', autonomos:'Autónomos',
+      ganancias_anticipo:'Ant.Ganancias', ganancias_anual:'Ganancias anual',
+      cheque:'Imp.Cheque', anticipo_ganancias:'Ant.Ganancias',
+      sindicato:'Sindicato', ieric:'IERIC', uocra:'UOCRA', sunsal:'SUNSAL',
+      inssjp:'INSSJP', obra_social:'Obra social', art:'ART',
+      seguro_vida:'Seg.vida', otro:'Otros',
+    };
+    const porTipoImp = {};
+    [...(pagosImp||[]), ...(impVarios||[])].forEach(r => {
+      const k = r.tipo || 'otro';
+      porTipoImp[k] = (porTipoImp[k] || 0) + Number(r.monto || 0);
+    });
+    if (totalPlan > 0) porTipoImp['planes_afip'] = totalPlan;
+    IMP_LABELS['planes_afip'] = 'Planes AFIP';
+
+    // Desglose retenciones por tipo (IVA / IIBB)
+    const RET_LABELS = { iva:'IVA', iibb:'IIBB' };
+    const porTipoRet = {};
+    (retenciones||[]).forEach(r => {
+      const k = r.tipo || 'otro';
+      porTipoRet[k] = (porTipoRet[k] || 0) + Number(r.monto || 0);
+    });
+
+    elEgr.innerHTML =
+      (totalEgr > 0 ? `
+        <div class="balance-row">
+          <div class="balance-row-label"><div class="balance-row-dot" style="background:var(--orange)"></div>Compras / Proveedores</div>
+          <div><span class="balance-row-value" style="color:var(--orange)">${fmt(totalEgr)}</span><span class="balance-row-pct">${(egresos||[]).length} comp.</span></div>
+        </div>` : '') +
+      (totalSue > 0 ? `
+        <div class="balance-row">
+          <div class="balance-row-label"><div class="balance-row-dot" style="background:var(--purple)"></div>Sueldos</div>
+          <div><span class="balance-row-value" style="color:var(--purple)">${fmt(totalSue)}</span><span class="balance-row-pct">${(sueldos||[]).length} reg.</span></div>
+        </div>` : '') +
+      (totalImp > 0 ? `
+        <div class="balance-row">
+          <div class="balance-row-label"><div class="balance-row-dot" style="background:var(--red)"></div>Impuestos y cargas</div>
+          <div><span class="balance-row-value" style="color:var(--red)">${fmt(totalImp)}</span></div>
+        </div>` +
+        Object.entries(porTipoImp).sort((a,b) => b[1]-a[1]).map(([tipo, monto]) => `
+        <div class="balance-row" style="padding-left:32px">
+          <div class="balance-row-label" style="color:var(--muted)">↳ ${IMP_LABELS[tipo]||tipo}</div>
+          <div><span class="balance-row-value" style="font-size:12px">${fmt(monto)}</span></div>
+        </div>`).join('') : '') +
+      (totalRet > 0 ? `
+        <div class="balance-row">
+          <div class="balance-row-label"><div class="balance-row-dot" style="background:var(--teal)"></div>Retenciones sufridas</div>
+          <div><span class="balance-row-value" style="color:var(--teal)">${fmt(totalRet)}</span><span class="balance-row-pct">${(retenciones||[]).length} reg.</span></div>
+        </div>` +
+        Object.entries(porTipoRet).sort((a,b) => b[1]-a[1]).map(([tipo, monto]) => `
+        <div class="balance-row" style="padding-left:32px">
+          <div class="balance-row-label" style="color:var(--muted)">↳ ${RET_LABELS[tipo]||tipo}</div>
+          <div><span class="balance-row-value" style="font-size:12px">${fmt(monto)}</span></div>
+        </div>`).join('') : '') +
+      (egrTotal === 0 ? '<div class="empty">Sin egresos en el período</div>' : '');
+
+  } catch(e) {
+    console.error('cargarBalance:', e);
+    elIng.innerHTML = '<div class="empty">Error</div>';
+    elEgr.innerHTML = '<div class="empty">Error</div>';
+  }
+}
+
+async function cargarGraficoPeriodo(ini, fin) {
+  const el = document.getElementById('chart-periodo');
+  try {
+    const empId  = getEmpId();
+    const mesIni = ini.substring(0, 7);
+    const mesFin = fin.substring(0, 7);
+
+    // Generar lista de meses
+    const meses = [];
+    const cur   = new Date(mesIni + '-01T12:00:00');
+    const finD  = new Date(mesFin + '-01T12:00:00');
+    while (cur <= finD) {
+      meses.push(cur.toISOString().substring(0, 7));
+      cur.setMonth(cur.getMonth() + 1);
+    }
+    if (meses.length > 13) {
+      el.innerHTML = '<div class="empty" style="padding:20px">Rango amplio — usá el balance de arriba</div>';
+      return;
+    }
+
+    const [facData, egrData, sueldosData, pagosImpData, planesData, retData] = await Promise.all([
+      FacturasAPI.getFacturaMensual(empId, ini, fin),
+      qEgresos(empId, ini, fin),
+      qSueldos(empId, mesIni, mesFin, true),
+      qPagosImp(empId, ini, fin),
+      qPlanes(empId, mesIni, mesFin),
+      qRetenciones(empId, ini, fin),
+    ]);
+
+    const porMes = {};
+    meses.forEach(m => { porMes[m] = { ing: 0, egr: 0 }; });
+
+    (facData||[]).forEach(r => {
+      const m = r.fecha_emision?.substring(0, 7);
+      if (porMes[m]) porMes[m].ing += montoNetoFactura(r);
+    });
+    (egrData||[]).forEach(r => {
+      const m = r.fecha_egreso?.substring(0, 7);
+      if (porMes[m]) porMes[m].egr += Number(r.monto || 0);
+    });
+    (sueldosData||[]).forEach(r => {
+      const m = r.periodo?.substring(0, 7);
+      if (porMes[m]) porMes[m].egr += Number(r.monto_bruto || 0);
+    });
+    (pagosImpData||[]).forEach(r => {
+      const m = r.fecha_pago?.substring(0, 7);
+      if (porMes[m]) porMes[m].egr += Number(r.monto || 0);
+    });
+    (planesData||[]).forEach(r => {
+      const m = r.periodo?.substring(0, 7);
+      if (porMes[m]) porMes[m].egr += Number(r.monto_cuota || 0);
+    });
+    (retData||[]).forEach(r => {
+      const m = r.fecha?.substring(0, 7);
+      if (porMes[m]) porMes[m].egr += Number(r.monto || 0);
+    });
+
+    const maxV = Math.max(...Object.values(porMes).map(v => Math.max(v.ing, v.egr)), 1);
+    const H    = 130;
+
+    el.innerHTML = meses.map(m => {
+      const d    = porMes[m];
+      const hIng = Math.round((d.ing / maxV) * H);
+      const hEgr = Math.round((d.egr / maxV) * H);
+      const label = new Date(m+'-01T12:00:00').toLocaleDateString('es-AR',{month:'short'});
+      return `<div class="chart-col">
+        <div style="display:flex;gap:2px;align-items:flex-end;height:${H}px;width:100%">
+          ${hIng>0 ? `<div style="flex:1;height:${hIng}px;background:var(--green);border-radius:3px 3px 0 0" title="Ing: ${fmt(d.ing)}"></div>` : '<div style="flex:1"></div>'}
+          ${hEgr>0 ? `<div style="flex:1;height:${hEgr}px;background:var(--red);opacity:0.75;border-radius:3px 3px 0 0" title="Egr: ${fmt(d.egr)}"></div>` : '<div style="flex:1"></div>'}
+        </div>
+        <div class="chart-mes-label">${label}</div>
+      </div>`;
+    }).join('');
+
+  } catch(e) {
+    console.error('grafico periodo:', e);
+    el.innerHTML = '<div class="empty">Error</div>';
+  }
+}
+
+// ══════════════════════════════════════════════════════════════
+// ALERTAS
+// ══════════════════════════════════════════════════════════════
+
+async function cargarAlertas() {
+  const panel = document.getElementById('panel-alertas');
+  const lista  = document.getElementById('alertas-lista');
+  const count  = document.getElementById('alertas-count');
+  const alertas = [];
+
+  try {
+    const [facVenc, egrVenc, remPend, caiData, docsVenc, docsProx] = await Promise.all([
+      FacturasAPI.getFacturasVencidasDetalle(50),
+      EgresosAPI.getEgresosVencidosDashboard(10),
+      RemitosAPI.getRemitoPendienteDashboard(10),
+      RemitosAPI.getTalonarioDashboard(),
+      ClientesAPI.getDocsClientesProxVencer(0).catch(() => []),
+      ClientesAPI.getDocsClientesProxVencer(30).catch(() => []),
+    ]);
+
+    if (facVenc?.length) {
+      const t = sumArr(facVenc, montoNetoFactura);
+      alertas.push({ nivel:'rojo', icono:'💰', titulo:`${facVenc.length} factura${facVenc.length>1?'s':''} vencidas sin cobrar`, detalle:`Total: ${fmt(t)}`, link:'facturas.html' });
+    }
+    if (egrVenc?.length) {
+      const t = sumArr(egrVenc, 'monto');
+      alertas.push({ nivel:'naranja', icono:'💳', titulo:`${egrVenc.length} egreso${egrVenc.length>1?'s':''} sin pagar vencidos`, detalle:`Total: ${fmt(t)}`, link:'compras.html' });
+    }
+    if (remPend?.length) {
+      alertas.push({ nivel:'naranja', icono:'📋', titulo:`${remPend.length} remito${remPend.length>1?'s':''} pendientes de facturar`, detalle:remPend.map(r=>r.numero_formateado).slice(0,4).join(', '), link:'remitos.html' });
+    }
+    (caiData||[]).forEach(t => {
+      const restantes = t.nro_hasta - t.nro_actual + 1;
+      const diasVto   = Math.floor((new Date(t.fecha_vencimiento) - new Date()) / 86400000);
+      if (restantes < 100)  alertas.push({ nivel:'naranja', icono:'🔢', titulo:`CAI ${t.empresas?.nombre} — quedan ${restantes} remitos`, detalle:`Vence: ${fmtF(t.fecha_vencimiento)}`, link:'remitos.html' });
+      else if (diasVto < 30) alertas.push({ nivel:'naranja', icono:'📅', titulo:`CAI ${t.empresas?.nombre} vence en ${diasVto} días`, detalle:'', link:'remitos.html' });
+    });
+    if (docsVenc?.length) alertas.push({ nivel:'rojo',    icono:'📋', titulo:`${docsVenc.length} doc${docsVenc.length>1?'s':''} de clientes VENCIDOS`,       detalle:docsVenc.slice(0,3).map(d=>`${d.clientes?.nombre||'—'}: ${d.nombre}`).join(' · '), link:'clientes.html' });
+    if (docsProx?.length) alertas.push({ nivel:'naranja', icono:'📅', titulo:`${docsProx.length} doc${docsProx.length>1?'s':''} de clientes vencen en 30 días`, detalle:docsProx.slice(0,3).map(d=>d.clientes?.nombre||'—').join(', '), link:'clientes.html' });
+  } catch(e) {
+    console.error('alertas:', e);
+  }
+
+  if (!alertas.length) { panel.style.display = 'none'; return; }
+  panel.style.display = '';
+  count.textContent   = alertas.length + ' alerta' + (alertas.length > 1 ? 's' : '');
+
+  const C  = { rojo:'var(--red)', naranja:'var(--orange)' };
+  const BG = { rojo:'rgba(239,68,68,0.04)', naranja:'rgba(245,158,11,0.04)' };
+  lista.innerHTML = alertas.map(a => `
+    <a href="${a.link}" class="alerta-row" style="background:${BG[a.nivel]}">
+      <span style="font-size:16px">${a.icono}</span>
+      <div style="flex:1;min-width:0">
+        <div style="font-size:12px;font-weight:500;color:${C[a.nivel]}">${a.titulo}</div>
+        ${a.detalle ? `<div style="font-size:11px;color:var(--muted);margin-top:1px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${a.detalle}</div>` : ''}
+      </div>
+      <svg style="color:var(--muted);flex-shrink:0" width="14" height="14" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7"/></svg>
+    </a>`).join('');
+}
+
+// ══════════════════════════════════════════════════════════════
+// INIT
+// ══════════════════════════════════════════════════════════════
+
+async function init() {
+  console.log('[dash] init start');
+  let usuario;
+  try {
+    usuario = await ERP.initLayout('dashboard');
+  } catch(e) {
+    console.error('[dash] initLayout ERROR:', e);
+    document.body.innerHTML += '<div style="position:fixed;top:20px;left:50%;transform:translateX(-50%);background:#ef4444;color:#fff;padding:12px 20px;border-radius:8px;font-size:13px;z-index:9999">Error de autenticación: ' + e.message + '</div>';
+    return;
+  }
+  if (!usuario) { console.warn('[dash] sin usuario'); return; }
+  console.log('[dash] usuario OK:', usuario.email);
+
+  const ahora = new Date();
+  setText('fecha-texto', ahora.toLocaleDateString('es-AR',{weekday:'long',day:'numeric',month:'long',year:'numeric'}));
+  const fechaMob = document.getElementById('fecha-mobile');
+  if (fechaMob) fechaMob.textContent = ahora.toLocaleDateString('es-AR');
+
+  // Defaults rango custom = mes actual
+  const y  = ahora.getFullYear();
+  const mo = String(ahora.getMonth() + 1).padStart(2, '0');
+  const ul = String(new Date(y, ahora.getMonth() + 1, 0).getDate()).padStart(2, '0');
+  const elDesde = document.getElementById('f-desde');
+  const elHasta = document.getElementById('f-hasta');
+  if (elDesde) elDesde.value = `${y}-${mo}-01`;
+  if (elHasta) elHasta.value = `${y}-${mo}-${ul}`;
+
+  // Asegurar estado inicial correcto antes de primera carga
+  document.getElementById('vista-general').style.display = 'block';
+  document.getElementById('vista-periodo').style.display = 'none';
+
+  recargar();
+}
+
+init();
+</script>
+</body>
+</html>
