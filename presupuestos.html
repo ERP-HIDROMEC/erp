@@ -18,6 +18,7 @@
 <script src="remitos.api.js"></script>
 <script src="presupuestos.api.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
 <style>
   .btn-warning{background:rgba(245,158,11,0.15);color:var(--orange);border:1px solid rgba(245,158,11,0.2);}
   .kpi-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:14px;margin-bottom:20px;}
@@ -61,6 +62,52 @@
   .trabajo-cell .d{font-size:11px;color:var(--muted);margin-top:2px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;}
   .live{font-size:11px;color:var(--muted);display:flex;align-items:center;gap:6px;}
   .live i{width:8px;height:8px;border-radius:50%;background:var(--green);display:inline-block;}
+  /* Colores de serie (paleta validada para fondo oscuro) */
+  :root{--s-ganado:#338ced;--s-pend:#e76624;--s-rech:#5a6278;--s-curso:#00a888;}
+  .vista-tabs{margin-bottom:16px;}
+  .kpi-card.purple::before{background:var(--purple);}
+  .kpi6{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:12px;margin-bottom:16px;}
+  .kpi6 .kpi-card{padding:14px 16px;}
+  .kpi6 .kpi-value{font-size:19px;}
+  .kpi-sub{font-size:11.5px;color:var(--muted);margin-top:4px;line-height:1.35;}
+  .grid2{display:grid;grid-template-columns:minmax(0,3fr) minmax(0,2fr);gap:14px;margin-bottom:14px;}
+  .grid2b{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:14px;margin-bottom:14px;}
+  .card{background:var(--bg2);border:1px solid var(--border);border-radius:12px;padding:16px 18px;min-width:0;}
+  .card h4{font-size:13px;font-weight:600;margin:0 0 2px;}
+  .card .sub{font-size:11.5px;color:var(--muted);margin-bottom:10px;}
+  .leyenda{display:flex;gap:14px;flex-wrap:wrap;font-size:11.5px;color:var(--text-soft);margin-bottom:8px;}
+  .leyenda i{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:5px;vertical-align:-1px;}
+  .chart-box{position:relative;height:260px;}
+  .aviso-usd{font-size:11.5px;color:var(--orange);margin:-6px 0 12px;}
+  .mini-tabla{width:100%;border-collapse:collapse;font-size:12.5px;}
+  .mini-tabla td{padding:7px 6px;border-bottom:1px solid var(--border);vertical-align:middle;}
+  .mini-tabla tr:last-child td{border-bottom:none;}
+  .dias{font-family:'DM Mono',monospace;font-size:11px;padding:2px 7px;border-radius:10px;white-space:nowrap;}
+  .sem{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:6px;}
+  .btn-xs{padding:3px 8px;font-size:11px;border-radius:6px;}
+  th.ord{cursor:pointer;user-select:none;white-space:nowrap;}
+  th.ord:hover{color:var(--text);}
+  tr.det-row td{background:var(--bg3);font-size:12px;color:var(--text-soft);white-space:pre-wrap;}
+  tr.fila-pres{cursor:default;}
+  .exp-btn{background:none;border:none;color:var(--muted);cursor:pointer;font-size:12px;padding:0 4px;}
+  /* Kanban */
+  .kanban{display:flex;gap:12px;overflow-x:auto;padding-bottom:10px;align-items:flex-start;}
+  .kcol{background:var(--bg2);border:1px solid var(--border);border-radius:12px;min-width:250px;width:250px;flex:0 0 auto;display:flex;flex-direction:column;max-height:calc(100vh - 260px);}
+  .kcol.over{outline:2px dashed var(--blue);outline-offset:-3px;}
+  .khead{padding:10px 12px;border-bottom:1px solid var(--border);}
+  .khead .t{font-size:12px;font-weight:600;text-transform:uppercase;letter-spacing:.5px;}
+  .khead .m{font-size:11px;color:var(--muted);font-family:'DM Mono',monospace;margin-top:2px;}
+  .kbody{padding:8px;overflow-y:auto;display:flex;flex-direction:column;gap:8px;min-height:60px;}
+  .kcard{background:var(--bg3);border:1px solid var(--border);border-radius:9px;padding:9px 10px;cursor:grab;font-size:12px;}
+  .kcard:hover{border-color:var(--muted);}
+  .kcard.drag{opacity:.4;}
+  .kcard .n{font-family:'DM Mono',monospace;font-size:11px;color:var(--muted);display:flex;justify-content:space-between;}
+  .kcard .c{font-weight:600;margin:3px 0 2px;}
+  .kcard .w{color:var(--text-soft);display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;}
+  .kcard .p{font-family:'DM Mono',monospace;margin-top:6px;display:flex;justify-content:space-between;align-items:center;}
+  .kmas{font-size:11px;color:var(--muted);text-align:center;padding:4px;cursor:pointer;}
+  @media(max-width:1300px){.kpi6{grid-template-columns:repeat(3,minmax(0,1fr));}}
+  @media(max-width:900px){.grid2,.grid2b{grid-template-columns:1fr;}.kpi6{grid-template-columns:repeat(2,minmax(0,1fr));}}
   @media(max-width:768px){.main{margin-left:0;padding:16px;}.kpi-grid{grid-template-columns:repeat(2,1fr);}.form-row{grid-template-columns:1fr;}}
 </style>
 </head>
@@ -71,17 +118,40 @@
 <main class="main">
   <div class="page-header">
     <h2>Presupuestos</h2>
-    <button class="btn btn-primary" onclick="abrirNuevo()">+ Nuevo presupuesto</button>
+    <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap">
+      <span class="live" id="live" style="display:none" title="Los cambios de otros usuarios (o de Claude) aparecen solos"><i></i>En vivo</span>
+      <button class="btn btn-ghost" onclick="exportarExcel()">Exportar Excel</button>
+      <button class="btn btn-primary" onclick="abrirNuevo()">+ Nueva cotización</button>
+    </div>
   </div>
 
-  <div class="filtros">
-    <select id="f-empresa" onchange="renderPresupuestos()">
+  <div class="tabs vista-tabs" id="tabs-vista">
+    <button class="tab active" data-v="tablero" onclick="cambiarVista('tablero')">Tablero</button>
+    <button class="tab" data-v="lista" onclick="cambiarVista('lista')">Seguimiento</button>
+    <button class="tab" data-v="kanban" onclick="cambiarVista('kanban')">Por estado</button>
+    <button class="tab" data-v="entregas" onclick="cambiarVista('entregas')">Entregas</button>
+  </div>
+
+  <div class="filtros" id="filtros-pres">
+    <select id="f-periodo" onchange="cambioPeriodo()" title="Período (por fecha de cotización)">
+      <option value="mes">Este mes</option>
+      <option value="3m" selected>Últimos 3 meses</option>
+      <option value="12m">Últimos 12 meses</option>
+      <option value="anio">Este año</option>
+      <option value="todo">Todo</option>
+      <option value="rango">Rango…</option>
+    </select>
+    <input type="date" id="f-desde" onchange="render()" style="display:none" title="Desde">
+    <input type="date" id="f-hasta" onchange="render()" style="display:none" title="Hasta">
+    <select id="f-empresa" onchange="render()">
       <option value="">Todas las empresas</option>
       <option value="a1000000-0000-0000-0000-000000000001">Hidromec</option>
       <option value="a2000000-0000-0000-0000-000000000002">Placemem</option>
     </select>
-    <select id="f-estado" onchange="renderPresupuestos()">
-      <option value="abiertas">Abiertas (sin facturar ni rechazar)</option>
+    <select id="f-cliente" onchange="render()"><option value="">Todos los clientes</option></select>
+    <select id="f-responsable" onchange="render()"><option value="">Todos los responsables</option></select>
+    <select id="f-estado" onchange="render()" title="Estado (solo en Seguimiento)">
+      <option value="abiertas">Abiertas</option>
       <option value="">Todos los estados</option>
       <option value="borrador">Borrador</option>
       <option value="cotizada">Cotizada</option>
@@ -94,25 +164,17 @@
       <option value="rechazada">Rechazada</option>
       <option value="vencidas">Entregas vencidas</option>
     </select>
-    <select id="f-moneda" onchange="renderPresupuestos()">
+    <select id="f-moneda" onchange="render()">
       <option value="">ARS y USD</option>
       <option value="ARS">Solo ARS</option>
       <option value="USD">Solo USD</option>
     </select>
-    <input type="date" id="f-desde" onchange="renderPresupuestos()" title="Fecha desde">
-    <input type="date" id="f-hasta" onchange="renderPresupuestos()" title="Fecha hasta">
-    <input type="text" id="f-buscar" placeholder="N°, cliente, trabajo, OC, responsable..." oninput="clearTimeout(window._tB);window._tB=setTimeout(renderPresupuestos,250)" style="min-width:240px">
+    <input type="number" id="f-tc" min="0" step="1" placeholder="TC USD" title="Tipo de cambio para sumar las cotizaciones en USD a los totales en pesos" style="width:100px" oninput="guardarTC();clearTimeout(window._tTC);window._tTC=setTimeout(render,300)">
+    <input type="text" id="f-buscar" placeholder="Buscar N°, cliente, trabajo, OC…" oninput="clearTimeout(window._tB);window._tB=setTimeout(render,250)" style="min-width:210px">
     <button class="btn btn-ghost btn-sm" onclick="limpiarFiltros()">Limpiar</button>
-    <button class="btn btn-ghost btn-sm" onclick="exportarExcel()">Exportar Excel</button>
-    <span class="live" id="live" style="display:none" title="Los cambios de otros usuarios (o de Claude) aparecen solos"><i></i>En vivo</span>
   </div>
 
-  <div class="pipeline" id="pipeline"></div>
-  <div class="kpi-grid" id="kpis"></div>
-
-  <div class="panel">
-    <div id="contenido"><div class="spinner-wrap"><div class="spinner"></div>Cargando...</div></div>
-  </div>
+  <div id="vista"><div class="spinner-wrap"><div class="spinner"></div>Cargando...</div></div>
 </main>
 
 <!-- MODAL PRESUPUESTO -->
@@ -130,7 +192,8 @@
       </div>
       <div class="form-group">
         <label>Cliente</label>
-        <select id="np-cliente" onchange="cargarContratosCliente()"></select>
+        <select id="np-cliente" onchange="toggleClienteOtro();cargarContratosCliente()"></select>
+        <input type="text" id="np-cliente-nombre" placeholder="Nombre del cliente (no está en la lista)" style="display:none;margin-top:6px">
       </div>
     </div>
     <div class="form-row">
@@ -252,7 +315,9 @@
       </div>
     </div>
 
-    <div class="modal-footer">
+    <div class="modal-footer" style="flex-wrap:wrap">
+      <button class="btn btn-ghost" id="btn-revision" onclick="nuevaRevision()" style="display:none;margin-right:auto" title="Cambia el número a Rev. siguiente y deja anotada la revisión">Nueva revisión</button>
+      <button class="btn btn-ghost" id="btn-duplicar" onclick="duplicarPresupuesto()" style="display:none" title="Crea una cotización nueva copiando esta">Duplicar</button>
       <button class="btn btn-ghost" onclick="cerrarModal()">Cancelar</button>
       <button class="btn btn-ghost" onclick="guardarPresupuesto('borrador')">Guardar borrador</button>
       <button class="btn btn-primary" onclick="guardarPresupuesto()">Guardar</button>
@@ -297,8 +362,11 @@ const LOGO_B64='LOGO_PLACEHOLDER';
 async function init(){
   const usuario = await ERP.initLayout('presupuestos');
   if(!usuario) return;
+  try{ const tc=localStorage.getItem('pres_tc'); if(tc) document.getElementById('f-tc').value=tc; }catch(e){}
+  try{ const v=localStorage.getItem('pres_vista'); if(v) _vista=v; }catch(e){}
   await cargarDatosModal();
   await cargarPresupuestos();
+  cambiarVista(_vista);
   suscribirTiempoReal();
 }
 
@@ -308,8 +376,9 @@ async function cargarDatosModal(){
   const empId=document.getElementById('np-empresa').value;
   const clientes=await ClientesAPI.getClientesSelect(empId);
   document.getElementById('np-cliente').innerHTML=
-    '<option value="">Sin cliente</option>'+
+    '<option value="">Sin cliente</option><option value="__otro">— Otro (escribir nombre) —</option>'+
     (clientes||[]).map(c=>`<option value="${c.id}">${c.nombre}</option>`).join('');
+  toggleClienteOtro();
   document.getElementById('np-contrato').innerHTML='<option value="">Sin contrato</option>';
 }
 
@@ -412,123 +481,387 @@ const ESTADOS=[
 const ESTADO=Object.fromEntries(ESTADOS.map(e=>[e.v,e]));
 const ABIERTOS=['borrador','cotizada','confirmada','aprobada','en_produccion','terminada','entregada'];
 const EN_CURSO=['confirmada','aprobada','en_produccion','terminada'];
+const GANADOS=['confirmada','aprobada','en_produccion','terminada','entregada','facturada'];
+const PENDIENTES=['borrador','cotizada'];
+const COL={ganado:'#338ced',pend:'#e76624',rech:'#5a6278'};
 let _pres=[];
+let _vista='tablero';
+let _charts={};
+let _orden={col:'numero',dir:-1};
+let _abiertos=new Set();
+let _kMas={};
 
 const fmtNum=v=>new Intl.NumberFormat('es-AR',{minimumFractionDigits:2,maximumFractionDigits:2}).format(v||0);
+const fmtCorto=v=>{const a=Math.abs(v||0);if(a>=1e9)return '$ '+(v/1e9).toLocaleString('es-AR',{maximumFractionDigits:2})+' mil M';if(a>=1e6)return '$ '+(v/1e6).toLocaleString('es-AR',{maximumFractionDigits:1})+' M';if(a>=1e3)return '$ '+Math.round(v/1e3).toLocaleString('es-AR')+' k';return fmt(v);};
 const fmtMon=(v,m)=>m==='USD'?'US$ '+fmtNum(v):fmt(v);
 const escH=s=>String(s??'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
 const pill=e=>`background:color-mix(in srgb, var(${e.c}) 18%, transparent);color:var(${e.c})`;
 const nombreCliente=r=>r.clientes?.nombre||r.cliente_nombre||'Sin cliente';
 const esVencida=r=>!!r.fecha_entrega_comprometida&&r.fecha_entrega_comprometida<hoy()&&EN_CURSO.includes(r.estado);
+const diasDesde=f=>f?Math.floor((new Date(hoy()+'T12:00:00')-new Date(f+'T12:00:00'))/86400000):null;
+function numOrden(r){const m=String(r.numero||'').match(/^(\d+)/);return m?+m[1]:0;}
+function tc(){return parseFloat(document.getElementById('f-tc').value)||0;}
+function guardarTC(){try{localStorage.setItem('pres_tc',document.getElementById('f-tc').value);}catch(e){}}
+// Importe en pesos: USD se convierte solo si hay TC cargado; si no, queda afuera (null)
+function enPesos(r){const n=Number(r.precio_venta||0);if(r.moneda==='USD'){const t=tc();return t?n*t:null;}return n;}
+function sumPesos(rs){return rs.reduce((s,r)=>s+(enPesos(r)??0),0);}
 function sumas(rs){
   const ars=rs.filter(r=>r.moneda!=='USD').reduce((s,r)=>s+Number(r.precio_venta||0),0);
   const usd=rs.filter(r=>r.moneda==='USD').reduce((s,r)=>s+Number(r.precio_venta||0),0);
   return {ars,usd,txt:fmt(ars)+(usd?' + US$ '+fmtNum(usd):'')};
 }
-function numOrden(r){const m=String(r.numero||'').match(/^(\d+)/);return m?+m[1]:0;}
 
 async function cargarPresupuestos(){
-  if(!_pres.length) document.getElementById('contenido').innerHTML='<div class="spinner-wrap"><div class="spinner"></div>Cargando...</div>';
   _pres=await PresupuestosAPI.getPresupuestos({});
-  renderPresupuestos();
+  llenarCombos();
+  render();
 }
 
-function filtrarPres(){
-  const emp=document.getElementById('f-empresa').value;
+function llenarCombos(){
+  const set=(id,vals,todos)=>{const el=document.getElementById(id);const cur=el.value;
+    el.innerHTML=`<option value="">${todos}</option>`+vals.map(v=>`<option value="${escH(v)}">${escH(v)}</option>`).join('');
+    if(vals.includes(cur)) el.value=cur;};
+  set('f-cliente',[...new Set(_pres.map(nombreCliente))].sort((a,b)=>a.localeCompare(b)),'Todos los clientes');
+  set('f-responsable',[...new Set(_pres.map(r=>r.responsable).filter(Boolean))].sort(),'Todos los responsables');
+}
+
+// ── Filtros ───────────────────────────────────────────────────
+function cambioPeriodo(){
+  const rango=document.getElementById('f-periodo').value==='rango';
+  ['f-desde','f-hasta'].forEach(id=>document.getElementById(id).style.display=rango?'':'none');
+  render();
+}
+function periodo(){
+  const p=document.getElementById('f-periodo').value;
+  const h=hoy(); const d=new Date(h+'T12:00:00');
+  const iso=x=>x.toISOString().slice(0,10);
+  if(p==='mes') return [h.slice(0,8)+'01',h];
+  if(p==='3m'){const x=new Date(d);x.setMonth(x.getMonth()-2);x.setDate(1);return [iso(x),h];}
+  if(p==='12m'){const x=new Date(d);x.setMonth(x.getMonth()-11);x.setDate(1);return [iso(x),h];}
+  if(p==='anio') return [h.slice(0,4)+'-01-01',h];
+  if(p==='rango') return [document.getElementById('f-desde').value||'0000-01-01',document.getElementById('f-hasta').value||'9999-12-31'];
+  return null;
+}
+function filtrar({usarPeriodo=true}={}){
+  const g=id=>document.getElementById(id).value;
+  const emp=g('f-empresa'),cli=g('f-cliente'),resp=g('f-responsable'),mon=g('f-moneda');
+  const b=g('f-buscar').toLowerCase().trim();
+  let rs=_pres.slice();
+  if(emp) rs=rs.filter(r=>r.empresa_id===emp);
+  if(cli) rs=rs.filter(r=>nombreCliente(r)===cli);
+  if(resp) rs=rs.filter(r=>r.responsable===resp);
+  if(mon) rs=rs.filter(r=>(r.moneda||'ARS')===mon);
+  if(b) rs=rs.filter(r=>[r.numero,nombreCliente(r),r.descripcion,r.detalle,r.observaciones,r.oc_cliente,r.responsable].some(x=>String(x||'').toLowerCase().includes(b)));
+  const per=usarPeriodo?periodo():null;
+  if(per) rs=rs.filter(r=>(r.fecha_envio||'')>=per[0]&&(r.fecha_envio||'')<=per[1]);
+  return rs;
+}
+function limpiarFiltros(){
+  ['f-empresa','f-cliente','f-responsable','f-moneda','f-buscar','f-desde','f-hasta'].forEach(id=>document.getElementById(id).value='');
+  document.getElementById('f-periodo').value='3m';
+  document.getElementById('f-estado').value='abiertas';
+  cambioPeriodo();
+}
+
+function cambiarVista(v){
+  _vista=v;
+  try{localStorage.setItem('pres_vista',v);}catch(e){}
+  document.querySelectorAll('#tabs-vista .tab').forEach(t=>t.classList.toggle('active',t.dataset.v===v));
+  // El período no aplica a Por estado / Entregas (muestran todo lo abierto)
+  const conPeriodo=(v==='tablero'||v==='lista');
+  ['f-periodo'].forEach(id=>document.getElementById(id).style.display=conPeriodo?'':'none');
+  const rango=conPeriodo&&document.getElementById('f-periodo').value==='rango';
+  ['f-desde','f-hasta'].forEach(id=>document.getElementById(id).style.display=rango?'':'none');
+  document.getElementById('f-estado').style.display=v==='lista'?'':'none';
+  render();
+}
+
+function render(){
+  Object.values(_charts).forEach(c=>c.destroy()); _charts={};
+  if(_vista==='tablero') renderTablero();
+  else if(_vista==='lista') renderLista();
+  else if(_vista==='kanban') renderKanban();
+  else renderEntregas();
+}
+const renderPresupuestos=render; // compatibilidad
+
+// ── TABLERO ───────────────────────────────────────────────────
+function renderTablero(){
+  const rs=filtrar();
+  const ganadas=rs.filter(r=>GANADOS.includes(r.estado));
+  const rech=rs.filter(r=>r.estado==='rechazada');
+  const pend=rs.filter(r=>PENDIENTES.includes(r.estado));
+  const tasaN=(ganadas.length+rech.length)?Math.round(ganadas.length/(ganadas.length+rech.length)*100):null;
+  const montoDec=sumPesos(ganadas)+sumPesos(rech);
+  const tasaM=montoDec?Math.round(sumPesos(ganadas)/montoDec*100):null;
+  // Lo abierto no depende del período: es la foto de hoy
+  const todo=filtrar({usarPeriodo:false});
+  const sinResp=todo.filter(r=>r.estado==='cotizada');
+  const curso=todo.filter(r=>EN_CURSO.includes(r.estado));
+  const venc=curso.filter(esVencida);
+  const aFact=todo.filter(r=>r.estado==='entregada');
+  const edadProm=sinResp.length?Math.round(sinResp.reduce((s,r)=>s+(diasDesde(r.fecha_envio)||0),0)/sinResp.length):0;
+  const usdSinTc=!tc()?todo.filter(r=>r.moneda==='USD'):[];
+  const ticket=ganadas.length?sumPesos(ganadas)/ganadas.length:0;
+
+  document.getElementById('vista').innerHTML=`
+    ${usdSinTc.length?`<div class="aviso-usd">Hay ${usdSinTc.length} cotizaciones en USD (US$ ${fmtNum(sumas(usdSinTc).usd)}) que no se suman a los totales en pesos. Cargá un tipo de cambio en "TC USD" para incluirlas.</div>`:''}
+    <div class="kpi6">
+      <div class="kpi-card blue"><div class="kpi-label">Cotizado en el período</div><div class="kpi-value">${fmtCorto(sumPesos(rs))}</div><div class="kpi-sub">${rs.length} cotizaciones</div></div>
+      <div class="kpi-card green"><div class="kpi-label">Ganado en el período</div><div class="kpi-value">${fmtCorto(sumPesos(ganadas))}</div><div class="kpi-sub">${ganadas.length} cotiz. · ${tasaN===null?'sin decididas':`aprobación ${tasaN}% (${tasaM}% en $)`}</div></div>
+      <div class="kpi-card orange" style="cursor:pointer" onclick="irA('lista','cotizada')"><div class="kpi-label">Esperando respuesta</div><div class="kpi-value">${fmtCorto(sumPesos(sinResp))}</div><div class="kpi-sub">${sinResp.length} cotiz. · ${edadProm} días promedio</div></div>
+      <div class="kpi-card ${venc.length?'red':'blue'}" style="cursor:pointer" onclick="cambiarVista('entregas')"><div class="kpi-label">En curso</div><div class="kpi-value">${fmtCorto(sumPesos(curso))}</div><div class="kpi-sub" style="${venc.length?'color:var(--red)':''}">${curso.length} trabajos${venc.length?' · '+venc.length+' con entrega vencida':''}</div></div>
+      <div class="kpi-card green" style="cursor:pointer" onclick="irA('lista','entregada')"><div class="kpi-label">Entregado sin facturar</div><div class="kpi-value">${fmtCorto(sumPesos(aFact))}</div><div class="kpi-sub">${aFact.length} trabajos para facturar</div></div>
+      <div class="kpi-card purple"><div class="kpi-label">Ticket promedio ganado</div><div class="kpi-value">${fmtCorto(ticket)}</div><div class="kpi-sub">neto sin IVA</div></div>
+    </div>
+    <div class="grid2">
+      <div class="card"><h4>Cotizado por mes</h4><div class="sub">Neto sin IVA en pesos, según cómo terminó cada cotización</div>
+        <div class="leyenda"><span><i style="background:${COL.ganado}"></i>Ganado</span><span><i style="background:${COL.pend}"></i>Sin respuesta</span><span><i style="background:${COL.rech}"></i>Rechazado</span></div>
+        <div class="chart-box"><canvas id="ch-mes"></canvas></div></div>
+      <div class="card"><h4>Clientes</h4><div class="sub">Top 8 por monto cotizado en el período</div>
+        <div class="leyenda"><span><i style="background:${COL.ganado}"></i>Ganado</span><span><i style="background:${COL.pend}"></i>Sin respuesta</span><span><i style="background:${COL.rech}"></i>Rechazado</span></div>
+        <div class="chart-box"><canvas id="ch-cli"></canvas></div></div>
+    </div>
+    <div class="grid2b">
+      <div class="card"><h4>Para seguir: cotizaciones sin respuesta</h4><div class="sub">Las más viejas primero. Marcá el resultado cuando el cliente conteste.</div>
+        <div class="chart-box" style="height:140px;margin-bottom:10px"><canvas id="ch-edad"></canvas></div>
+        ${tablaSeguir(sinResp)}</div>
+      <div class="card"><h4>Próximas entregas</h4><div class="sub">Trabajos confirmados en curso, por fecha comprometida</div>
+        ${tablaEntregas(curso,8)}
+        <div style="text-align:right;margin-top:8px"><button class="btn btn-ghost btn-xs" onclick="cambiarVista('entregas')">Ver todas →</button></div></div>
+    </div>`;
+  graficoMes(rs); graficoClientes(rs); graficoEdad(sinResp);
+}
+
+function irA(vista,estado){document.getElementById('f-estado').value=estado;cambiarVista(vista);}
+
+const baseOpts=()=>({responsive:true,maintainAspectRatio:false,animation:false,
+  plugins:{legend:{display:false},tooltip:{backgroundColor:'#0d1117',borderColor:'rgba(255,255,255,.12)',borderWidth:1,titleColor:'#f0f2f5',bodyColor:'#c8cdd8',padding:10,
+    callbacks:{label:c=>` ${c.dataset.label}: ${fmt(c.parsed.y??c.parsed.x)}`}}},
+  scales:{x:{grid:{display:false},ticks:{color:'#8b93a8',font:{size:11}},border:{color:'rgba(255,255,255,.12)'}},
+          y:{grid:{color:'rgba(255,255,255,.06)'},ticks:{color:'#8b93a8',font:{size:11},callback:v=>fmtCorto(v)},border:{display:false}}}});
+const barra=(label,data,color)=>({label,data,backgroundColor:color,borderColor:'#161b24',borderWidth:{top:2,bottom:0,left:0,right:0},borderRadius:4,borderSkipped:'start',maxBarThickness:38});
+
+function graficoMes(rs){
+  if(!window.Chart) return;
+  const meses={};
+  rs.forEach(r=>{if(!r.fecha_envio) return; const m=r.fecha_envio.slice(0,7); meses[m]=meses[m]||{g:0,p:0,x:0};
+    const v=enPesos(r)??0; if(GANADOS.includes(r.estado)) meses[m].g+=v; else if(r.estado==='rechazada') meses[m].x+=v; else meses[m].p+=v;});
+  const keys=Object.keys(meses).sort();
+  const lab=keys.map(k=>{const [y,m]=k.split('-');return ['ene','feb','mar','abr','may','jun','jul','ago','sep','oct','nov','dic'][+m-1]+' '+y.slice(2);});
+  const o=baseOpts(); o.scales.x.stacked=true; o.scales.y.stacked=true;
+  o.plugins.tooltip.mode='index'; o.plugins.tooltip.intersect=false;
+  o.plugins.tooltip.callbacks.footer=items=>'Total: '+fmt(items.reduce((s,i)=>s+i.parsed.y,0));
+  _charts.mes=new Chart(document.getElementById('ch-mes'),{type:'bar',data:{labels:lab,datasets:[
+    barra('Ganado',keys.map(k=>meses[k].g),COL.ganado),barra('Sin respuesta',keys.map(k=>meses[k].p),COL.pend),barra('Rechazado',keys.map(k=>meses[k].x),COL.rech)]},options:o});
+}
+
+function graficoClientes(rs){
+  if(!window.Chart) return;
+  const cl={};
+  rs.forEach(r=>{const n=nombreCliente(r); cl[n]=cl[n]||{g:0,p:0,x:0,t:0}; const v=enPesos(r)??0;
+    if(GANADOS.includes(r.estado)) cl[n].g+=v; else if(r.estado==='rechazada') cl[n].x+=v; else cl[n].p+=v; cl[n].t+=v;});
+  let arr=Object.entries(cl).sort((a,b)=>b[1].t-a[1].t);
+  if(arr.length>8){const resto=arr.slice(7).reduce((s,[,v])=>({g:s.g+v.g,p:s.p+v.p,x:s.x+v.x,t:s.t+v.t}),{g:0,p:0,x:0,t:0});arr=arr.slice(0,7).concat([['Otros',resto]]);}
+  const o=baseOpts(); o.indexAxis='y';
+  o.scales={x:{stacked:true,grid:{color:'rgba(255,255,255,.06)'},ticks:{color:'#8b93a8',font:{size:11},maxRotation:0,maxTicksLimit:5,callback:v=>fmtCorto(v)},border:{display:false}},
+            y:{stacked:true,grid:{display:false},ticks:{color:'#c8cdd8',font:{size:11},callback:function(v){const l=this.getLabelForValue(v);return l.length>22?l.slice(0,21)+'…':l;}},border:{color:'rgba(255,255,255,.12)'}}};
+  o.plugins.tooltip.mode='index'; o.plugins.tooltip.intersect=false;
+  o.plugins.tooltip.callbacks.label=c=>` ${c.dataset.label}: ${fmt(c.parsed.x)}`;
+  o.onClick=(e,els)=>{if(!els.length) return; const n=arr[els[0].index][0]; if(n==='Otros') return; document.getElementById('f-cliente').value=n; render();};
+  const ds=(l,k,c)=>({label:l,data:arr.map(([,v])=>v[k]),backgroundColor:c,borderColor:'#161b24',borderWidth:{left:0,right:2,top:0,bottom:0},borderRadius:4,borderSkipped:'start',maxBarThickness:22});
+  _charts.cli=new Chart(document.getElementById('ch-cli'),{type:'bar',data:{labels:arr.map(([n])=>n),datasets:[ds('Ganado','g',COL.ganado),ds('Sin respuesta','p',COL.pend),ds('Rechazado','x',COL.rech)]},options:o});
+}
+
+function graficoEdad(sinResp){
+  if(!window.Chart) return;
+  const B=[['0–7 días',0,7],['8–15',8,15],['16–30',16,30],['31–60',31,60],['más de 60',61,1e9]];
+  const n=B.map(([,a,b])=>sinResp.filter(r=>{const d=diasDesde(r.fecha_envio)??0;return d>=a&&d<=b;}));
+  const o=baseOpts();
+  o.scales.y.ticks.callback=v=>Number.isInteger(v)?v:''; o.scales.y.ticks.precision=0;
+  o.plugins.tooltip.callbacks.label=c=>` ${c.parsed.y} cotizaciones · ${sumas(n[c.dataIndex]).txt}`;
+  _charts.edad=new Chart(document.getElementById('ch-edad'),{type:'bar',data:{labels:B.map(b=>b[0]),datasets:[barra('Cotizaciones',n.map(x=>x.length),COL.pend)]},options:o});
+}
+
+function tablaSeguir(sinResp){
+  const rs=sinResp.slice().sort((a,b)=>String(a.fecha_envio||'').localeCompare(String(b.fecha_envio||''))).slice(0,8);
+  if(!rs.length) return '<div style="color:var(--muted);font-size:12px;padding:10px 0">No hay cotizaciones esperando respuesta.</div>';
+  return `<table class="mini-tabla">${rs.map(r=>{const d=diasDesde(r.fecha_envio)??0;
+    const col=d>30?'var(--red)':d>15?'var(--orange)':'var(--muted)';
+    return `<tr><td><span class="dias" style="color:${col};border:1px solid ${col}">${d} d</span></td>
+      <td><div style="font-weight:500">${escH(nombreCliente(r))}</div><div style="color:var(--muted);font-size:11px">${escH(r.numero||'')} · ${escH((r.descripcion||'').slice(0,48))}</div></td>
+      <td class="mono" style="text-align:right;white-space:nowrap">${fmtMon(r.precio_venta,r.moneda)}</td>
+      <td style="white-space:nowrap;text-align:right"><button class="btn btn-success btn-xs" onclick="actualizarCampo('${r.id}','estado','confirmada')" title="El cliente confirmó">✓</button>
+        <button class="btn btn-danger btn-xs" onclick="actualizarCampo('${r.id}','estado','rechazada')" title="El cliente no la aceptó">✗</button>
+        <button class="btn btn-ghost btn-xs" onclick="editarPresupuesto('${r.id}')">Ver</button></td></tr>`;}).join('')}</table>`;
+}
+
+function semaforo(r){
+  if(!r.fecha_entrega_comprometida) return {c:'var(--muted)',t:'sin fecha'};
+  const d=-diasDesde(r.fecha_entrega_comprometida);
+  if(d<0) return {c:'var(--red)',t:`vencida hace ${-d} d`};
+  if(d<=7) return {c:'var(--orange)',t:d===0?'hoy':`en ${d} d`};
+  return {c:'var(--green)',t:`en ${d} d`};
+}
+function ordenEntregas(rs){return rs.slice().sort((a,b)=>(a.fecha_entrega_comprometida||'9999').localeCompare(b.fecha_entrega_comprometida||'9999'));}
+function tablaEntregas(curso,limite){
+  const rs=ordenEntregas(curso).slice(0,limite||1e9);
+  if(!rs.length) return '<div style="color:var(--muted);font-size:12px;padding:10px 0">No hay trabajos en curso.</div>';
+  return `<table class="mini-tabla">${rs.map(r=>{const s=semaforo(r);const av=Number(r.avance||0);const e=ESTADO[r.estado];
+    return `<tr><td style="white-space:nowrap"><span class="sem" style="background:${s.c}"></span><span style="color:${s.c};font-size:11.5px">${s.t}</span><div style="color:var(--muted);font-size:11px;margin-left:14px">${fmtF(r.fecha_entrega_comprometida)}</div></td>
+      <td><div style="font-weight:500">${escH(nombreCliente(r))}</div><div style="color:var(--muted);font-size:11px">${escH(r.numero||'')} · ${escH((r.descripcion||'').slice(0,48))}</div></td>
+      <td><span class="estado" style="${pill(e)}">${e.l}</span></td>
+      <td style="white-space:nowrap;font-family:'DM Mono',monospace;font-size:11px">${av}%<div class="avance-bar"><div style="width:${av}%"></div></div></td></tr>`;}).join('')}</table>`;
+}
+
+// ── SEGUIMIENTO (tabla) ───────────────────────────────────────
+function ordenar(col){ if(_orden.col===col) _orden.dir*=-1; else {_orden.col=col;_orden.dir=(col==='numero'||col==='fecha'||col==='neto')?-1:1;} render(); }
+function flecha(col){return _orden.col===col?(_orden.dir>0?' ▲':' ▼'):'';}
+function toggleDet(id){ if(_abiertos.has(id)) _abiertos.delete(id); else _abiertos.add(id); render(); }
+
+function renderLista(){
+  const base=filtrar();
   const est=document.getElementById('f-estado').value;
-  const mon=document.getElementById('f-moneda').value;
-  const desde=document.getElementById('f-desde').value;
-  const hasta=document.getElementById('f-hasta').value;
-  const b=document.getElementById('f-buscar').value.toLowerCase().trim();
-  let base=_pres.slice();
-  if(emp) base=base.filter(r=>r.empresa_id===emp);
-  if(mon) base=base.filter(r=>(r.moneda||'ARS')===mon);
-  if(desde) base=base.filter(r=>(r.fecha_envio||'')>=desde);
-  if(hasta) base=base.filter(r=>(r.fecha_envio||'')<=hasta);
-  if(b) base=base.filter(r=>[r.numero,nombreCliente(r),r.descripcion,r.detalle,r.observaciones,r.oc_cliente,r.responsable]
-    .some(x=>String(x||'').toLowerCase().includes(b)));
   let rows=base;
   if(est==='abiertas') rows=rows.filter(r=>ABIERTOS.includes(r.estado));
   else if(est==='vencidas') rows=rows.filter(esVencida);
   else if(est) rows=rows.filter(r=>r.estado===est);
-  rows.sort((a,b)=>numOrden(b)-numOrden(a)||String(b.fecha_envio||'').localeCompare(String(a.fecha_envio||''))||String(b.numero||'').localeCompare(String(a.numero||'')));
-  return {base,rows};
-}
+  const key={numero:r=>numOrden(r)*1e3+(String(r.numero||'').length),fecha:r=>r.fecha_envio||'',cliente:r=>nombreCliente(r).toLowerCase(),
+    estado:r=>ESTADOS.findIndex(e=>e.v===r.estado),neto:r=>enPesos(r)??Number(r.precio_venta||0),entrega:r=>r.fecha_entrega_comprometida||'9999'}[_orden.col];
+  rows=rows.slice().sort((a,b)=>{const x=key(a),y=key(b);return (x<y?-1:x>y?1:0)*_orden.dir;});
 
-function filtrarEstado(v){
-  const sel=document.getElementById('f-estado');
-  sel.value=(sel.value===v)?'abiertas':v;
-  renderPresupuestos();
-}
-
-function limpiarFiltros(){
-  ['f-empresa','f-moneda','f-desde','f-hasta','f-buscar'].forEach(id=>document.getElementById(id).value='');
-  document.getElementById('f-estado').value='abiertas';
-  renderPresupuestos();
-}
-
-function renderPresupuestos(){
-  const {base,rows}=filtrarPres();
-  const est=document.getElementById('f-estado').value;
-
-  document.getElementById('pipeline').innerHTML=ESTADOS.map(e=>{
-    const rs=base.filter(r=>r.estado===e.v);
-    const sm=sumas(rs);
-    return `<div class="pipe ${est===e.v?'activo':''}" onclick="filtrarEstado('${e.v}')" style="border-top:3px solid var(${e.c})">
-      <div class="l">${e.l}</div><div class="n">${rs.length}</div>
-      <div class="m">${fmt(sm.ars)}${sm.usd?'<br>US$ '+fmtNum(sm.usd):''}</div></div>`;
-  }).join('');
-
-  const cot=base.filter(r=>r.estado==='cotizada');
-  const enCurso=base.filter(r=>EN_CURSO.includes(r.estado));
-  const aFacturar=base.filter(r=>r.estado==='entregada');
-  const decididas=base.filter(r=>!['borrador','cotizada'].includes(r.estado));
-  const ganadas=decididas.filter(r=>r.estado!=='rechazada');
-  const tasa=decididas.length?Math.round(ganadas.length/decididas.length*100):0;
-  const vencidas=base.filter(esVencida).length;
-  document.getElementById('kpis').innerHTML=`
-    <div class="kpi-card blue"><div class="kpi-label">Cotizado sin respuesta</div><div class="kpi-value">${cot.length}</div><div style="font-size:12px;color:var(--muted);margin-top:4px">${sumas(cot).txt}</div></div>
-    <div class="kpi-card orange" style="cursor:pointer" onclick="document.getElementById('f-estado').value='vencidas';renderPresupuestos()"><div class="kpi-label">En curso</div><div class="kpi-value">${enCurso.length}</div><div style="font-size:12px;margin-top:4px;color:${vencidas?'var(--red)':'var(--muted)'}">${vencidas?vencidas+' con entrega vencida':sumas(enCurso).txt}</div></div>
-    <div class="kpi-card green"><div class="kpi-label">Entregado sin facturar</div><div class="kpi-value">${aFacturar.length}</div><div style="font-size:12px;color:var(--muted);margin-top:4px">${sumas(aFacturar).txt}</div></div>
-    <div class="kpi-card ${tasa>=50?'green':'red'}"><div class="kpi-label">Tasa de aprobación</div><div class="kpi-value">${tasa}%</div><div style="font-size:12px;color:var(--muted);margin-top:4px">${ganadas.length} de ${decididas.length} con respuesta</div></div>`;
+  const chips=ESTADOS.map(e=>{const rs=base.filter(r=>r.estado===e.v);if(!rs.length&&['borrador','en_produccion','terminada','facturada'].includes(e.v)) return '';
+    return `<div class="pipe ${est===e.v?'activo':''}" onclick="document.getElementById('f-estado').value=(document.getElementById('f-estado').value==='${e.v}'?'abiertas':'${e.v}');render()" style="border-top:3px solid var(${e.c})">
+      <div class="l">${e.l}</div><div class="n">${rs.length}</div><div class="m">${fmtCorto(sumas(rs).ars)}${sumas(rs).usd?'<br>US$ '+fmtNum(sumas(rs).usd):''}</div></div>`;}).join('');
 
   const opts=v=>ESTADOS.map(e=>`<option value="${e.v}" ${e.v===v?'selected':''}>${e.l}</option>`).join('');
-  document.getElementById('contenido').innerHTML=`
-    <div style="padding:10px 16px;border-bottom:1px solid var(--border);font-size:12px;color:var(--muted)">
-      ${rows.length} cotizaciones · Neto: <strong style="color:var(--text)">${sumas(rows).txt}</strong> · Estado, responsable, OC, entrega y avance se editan en la tabla y se guardan solos.
+  document.getElementById('vista').innerHTML=`
+    <div class="pipeline">${chips}</div>
+    <div class="panel">
+    <div style="padding:10px 16px;border-bottom:1px solid var(--border);font-size:12px;color:var(--muted);display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap">
+      <span>${rows.length} cotizaciones · Neto: <strong style="color:var(--text)">${sumas(rows).txt}</strong></span>
+      <span>Estado, responsable, OC, entrega y avance se editan en la tabla y se guardan solos · ▸ muestra detalle y notas</span>
     </div>
     <div style="overflow-x:auto"><table>
       <thead><tr>
-        <th>N° / Fecha</th><th>Cliente</th><th>Trabajo</th><th>Estado</th><th style="text-align:right">Neto</th>
-        <th>Responsable</th><th>OC cliente</th><th>Entrega</th><th>Avance</th><th>Acciones</th>
+        <th class="ord" onclick="ordenar('numero')">N°${flecha('numero')}</th>
+        <th class="ord" onclick="ordenar('fecha')">Fecha${flecha('fecha')}</th>
+        <th class="ord" onclick="ordenar('cliente')">Cliente${flecha('cliente')}</th>
+        <th>Trabajo</th>
+        <th class="ord" onclick="ordenar('estado')">Estado${flecha('estado')}</th>
+        <th class="ord" onclick="ordenar('neto')" style="text-align:right">Neto${flecha('neto')}</th>
+        <th>Responsable</th><th>OC cliente</th>
+        <th class="ord" onclick="ordenar('entrega')">Entrega${flecha('entrega')}</th>
+        <th>Avance</th><th></th>
       </tr></thead>
       <tbody>${rows.length?rows.map(r=>{
-        const e=ESTADO[r.estado]||ESTADO.borrador;
-        const av=Number(r.avance||0);
-        const venc=esVencida(r);
-        const neto=Number(r.precio_venta||0);
+        const e=ESTADO[r.estado]||ESTADO.borrador; const av=Number(r.avance||0); const venc=esVencida(r); const neto=Number(r.precio_venta||0);
+        const abierto=_abiertos.has(r.id);
         return `<tr class="fila-pres">
-          <td class="mono" style="white-space:nowrap">${escH(r.numero||'—')}<div style="font-size:11px;color:var(--muted)">${fmtF(r.fecha_envio)}</div></td>
-          <td style="font-size:12px;min-width:120px">${escH(nombreCliente(r))}${!r.cliente_id&&r.cliente_nombre?'<div style="font-size:10px;color:var(--orange)">sin vincular</div>':''}</td>
-          <td class="trabajo-cell"><div class="t">${escH(r.descripcion||'—')}</div>${r.detalle?`<div class="d" title="${escH(r.detalle)}">${escH(r.detalle)}</div>`:''}${r.observaciones?`<div class="d" style="font-style:italic" title="${escH(r.observaciones)}">${escH(r.observaciones)}</div>`:''}</td>
-          <td><select class="sel-estado" style="${pill(e)}" onchange="actualizarCampo('${r.id}','estado',this.value)">${opts(r.estado)}</select>${r.fecha_confirmacion?`<div style="font-size:10px;color:var(--muted);margin-top:3px">conf. ${fmtF(r.fecha_confirmacion)}</div>`:''}</td>
+          <td class="mono" style="white-space:nowrap"><button class="exp-btn" onclick="toggleDet('${r.id}')">${abierto?'▾':'▸'}</button>${escH(r.numero||'—')}</td>
+          <td class="mono" style="font-size:12px;white-space:nowrap">${fmtF(r.fecha_envio)}</td>
+          <td style="font-size:12px;min-width:110px">${escH(nombreCliente(r))}${!r.cliente_id&&r.cliente_nombre?'<div style="font-size:10px;color:var(--orange)">sin vincular</div>':''}</td>
+          <td style="min-width:200px;max-width:320px;font-size:12.5px">${escH(r.descripcion||'—')}</td>
+          <td><select class="sel-estado" style="${pill(e)}" onchange="actualizarCampo('${r.id}','estado',this.value)">${opts(r.estado)}</select></td>
           <td class="mono" style="text-align:right;white-space:nowrap">${fmtMon(neto,r.moneda)}<div style="font-size:10px;color:var(--muted)">c/IVA ${fmtMon(Math.round(neto*121)/100,r.moneda)}</div></td>
-          <td><input class="cel-in" style="width:110px" value="${escH(r.responsable||'')}" placeholder="—" onchange="actualizarCampo('${r.id}','responsable',this.value)"></td>
-          <td><input class="cel-in mono" style="width:110px" value="${escH(r.oc_cliente||'')}" placeholder="—" onchange="actualizarCampo('${r.id}','oc_cliente',this.value)"></td>
-          <td><input type="date" class="cel-in ${venc?'vencida':''}" style="width:128px" value="${r.fecha_entrega_comprometida||''}" onchange="actualizarCampo('${r.id}','fecha_entrega_comprometida',this.value)" ${venc?'title="Entrega vencida"':''}></td>
-          <td style="white-space:nowrap"><input type="number" min="0" max="100" step="5" class="cel-in mono" style="width:56px" value="${av}" onchange="actualizarCampo('${r.id}','avance',this.value)">%<div class="avance-bar"><div style="width:${av}%"></div></div></td>
-          <td><div style="display:flex;gap:5px;flex-wrap:wrap;min-width:150px">
-            <button class="btn btn-sm btn-ghost" onclick="editarPresupuesto('${r.id}')">Editar</button>
-            <button class="btn btn-sm btn-ghost" onclick="generarPDF('${r.id}')">PDF</button>
-            ${['confirmada','aprobada','en_produccion','terminada','entregada'].includes(r.estado)?`<button class="btn btn-sm btn-success" onclick="abrirConvertirRemito('${r.id}')">→ Remito</button>`:''}
-            ${['confirmada','aprobada'].includes(r.estado)?`<button class="btn btn-sm btn-success" onclick="convertirAProyecto('${r.id}')">→ Proyecto</button>`:''}
-            <button class="btn btn-sm btn-danger" onclick="borrar('${r.id}')" title="Mejor pasarla a Rechazada: borrar no se puede deshacer">Borrar</button>
-          </div></td>
-        </tr>`;}).join(''):'<tr><td colspan="10" style="text-align:center;padding:40px;color:var(--muted)">Sin cotizaciones con estos filtros</td></tr>'}</tbody>
-    </table></div>`;
+          <td><input class="cel-in" style="width:105px" value="${escH(r.responsable||'')}" placeholder="—" onchange="actualizarCampo('${r.id}','responsable',this.value)"></td>
+          <td><input class="cel-in mono" style="width:105px" value="${escH(r.oc_cliente||'')}" placeholder="—" onchange="actualizarCampo('${r.id}','oc_cliente',this.value)"></td>
+          <td><input type="date" class="cel-in ${venc?'vencida':''}" style="width:126px" value="${r.fecha_entrega_comprometida||''}" onchange="actualizarCampo('${r.id}','fecha_entrega_comprometida',this.value)"></td>
+          <td style="white-space:nowrap"><input type="number" min="0" max="100" step="5" class="cel-in mono" style="width:52px" value="${av}" onchange="actualizarCampo('${r.id}','avance',this.value)">%<div class="avance-bar"><div style="width:${av}%"></div></div></td>
+          <td style="white-space:nowrap"><button class="btn btn-sm btn-ghost" onclick="editarPresupuesto('${r.id}')">Editar</button>
+            <button class="btn btn-sm btn-ghost" onclick="menuAcciones(event,'${r.id}')">⋯</button></td>
+        </tr>${abierto?`<tr class="det-row"><td></td><td colspan="10">${r.detalle?'<strong>Detalle:</strong> '+escH(r.detalle)+'\n':''}${r.observaciones?'<strong>Notas:</strong> '+escH(r.observaciones)+'\n':''}${r.cantidad?'<strong>Cantidad:</strong> '+r.cantidad+'  ':''}${r.fecha_confirmacion?'<strong>Confirmada:</strong> '+fmtF(r.fecha_confirmacion):''}${!r.detalle&&!r.observaciones?'<span style="color:var(--muted)">Sin detalle ni notas.</span>':''}</td></tr>`:''}`;}).join('')
+        :'<tr><td colspan="11" style="text-align:center;padding:40px;color:var(--muted)">Sin cotizaciones con estos filtros</td></tr>'}</tbody>
+    </table></div></div>`;
 }
 
-// Edición en la tabla: guarda un campo y vuelve a dibujar
+// Menú de acciones secundarias (PDF, remito, proyecto, borrar)
+function menuAcciones(ev,id){
+  ev.stopPropagation();
+  document.getElementById('menu-acc')?.remove();
+  const r=_pres.find(x=>x.id===id); if(!r) return;
+  const m=document.createElement('div'); m.id='menu-acc';
+  m.style.cssText='position:fixed;z-index:999;background:var(--bg2);border:1px solid var(--border);border-radius:10px;padding:6px;box-shadow:0 8px 24px rgba(0,0,0,.4);display:flex;flex-direction:column;min-width:170px';
+  const it=(t,f,c)=>`<button class="btn btn-ghost btn-sm" style="justify-content:flex-start;border:none;${c?'color:'+c:''}" onclick="document.getElementById('menu-acc').remove();${f}">${t}</button>`;
+  m.innerHTML=it('Descargar PDF',`generarPDF('${id}')`)
+    +(GANADOS.includes(r.estado)&&r.estado!=='facturada'?it('Pasar a remito',`abrirConvertirRemito('${id}')`):'')
+    +(['confirmada','aprobada'].includes(r.estado)?it('Crear proyecto',`convertirAProyecto('${id}')`):'')
+    +it('Duplicar',`editarPresupuesto('${id}').then(duplicarPresupuesto)`)
+    +it('Borrar','borrar(\''+id+'\')','var(--red)');
+  document.body.appendChild(m);
+  const b=ev.target.getBoundingClientRect();
+  m.style.top=Math.min(b.bottom+4,window.innerHeight-m.offsetHeight-8)+'px';
+  m.style.left=Math.max(8,b.right-m.offsetWidth)+'px';
+  setTimeout(()=>document.addEventListener('click',()=>document.getElementById('menu-acc')?.remove(),{once:true}),0);
+}
+
+// ── POR ESTADO (kanban, arrastrar para cambiar estado) ────────
+function renderKanban(){
+  const rs=filtrar({usarPeriodo:false});
+  const cols=ESTADOS.filter(e=>e.v!=='borrador'||rs.some(r=>r.estado==='borrador'));
+  const LIM=12;
+  document.getElementById('vista').innerHTML=`
+    <div style="font-size:12px;color:var(--muted);margin-bottom:10px">Arrastrá una tarjeta a otra columna para cambiarle el estado. Clic para abrirla. Facturadas y rechazadas muestran las más recientes.</div>
+    <div class="kanban">${cols.map(e=>{
+      let items=rs.filter(r=>r.estado===e.v);
+      const ordenFn=EN_CURSO.includes(e.v)?ordenEntregas:(x=>x.slice().sort((a,b)=>String(b.fecha_envio||'').localeCompare(String(a.fecha_envio||''))));
+      items=ordenFn(items);
+      const total=items.length; const mostrar=_kMas[e.v]?items:items.slice(0,LIM);
+      const sm=sumas(items);
+      return `<div class="kcol" data-estado="${e.v}" ondragover="event.preventDefault();this.classList.add('over')" ondragleave="this.classList.remove('over')" ondrop="soltarK(event,'${e.v}')">
+        <div class="khead" style="border-top:3px solid var(${e.c});border-radius:12px 12px 0 0"><div class="t">${e.l} <span style="color:var(--muted)">· ${total}</span></div><div class="m">${fmtCorto(sm.ars)}${sm.usd?' + US$ '+fmtNum(sm.usd):''}</div></div>
+        <div class="kbody">${mostrar.map(r=>{const s=semaforo(r);const av=Number(r.avance||0);
+          return `<div class="kcard" draggable="true" ondragstart="event.dataTransfer.setData('text/plain','${r.id}');this.classList.add('drag')" ondragend="this.classList.remove('drag')" onclick="editarPresupuesto('${r.id}')">
+            <div class="n"><span>${escH(r.numero||'—')}</span><span>${fmtF(r.fecha_envio)}</span></div>
+            <div class="c">${escH(nombreCliente(r))}</div>
+            <div class="w">${escH(r.descripcion||'')}</div>
+            <div class="p"><span>${fmtMon(r.precio_venta,r.moneda)}</span>${EN_CURSO.includes(r.estado)?`<span style="font-size:10.5px;color:${s.c}">● ${s.t}</span>`:r.estado==='cotizada'?`<span style="font-size:10.5px;color:var(--muted)">${diasDesde(r.fecha_envio)??0} d</span>`:''}</div>
+            ${EN_CURSO.includes(r.estado)?`<div class="avance-bar" style="width:100%;margin-top:6px"><div style="width:${av}%"></div></div>`:''}
+          </div>`;}).join('')||'<div style="color:var(--muted);font-size:11px;text-align:center;padding:10px">—</div>'}
+          ${total>LIM&&!_kMas[e.v]?`<div class="kmas" onclick="_kMas['${e.v}']=true;render()">Ver ${total-LIM} más</div>`:''}
+        </div></div>`;}).join('')}</div>`;
+}
+function soltarK(ev,estado){
+  ev.preventDefault();
+  document.querySelectorAll('.kcol').forEach(c=>c.classList.remove('over'));
+  const id=ev.dataTransfer.getData('text/plain');
+  const r=_pres.find(x=>x.id===id);
+  if(r&&r.estado!==estado) actualizarCampo(id,'estado',estado);
+}
+
+// ── ENTREGAS ──────────────────────────────────────────────────
+function renderEntregas(){
+  const rs=filtrar({usarPeriodo:false});
+  const curso=ordenEntregas(rs.filter(r=>EN_CURSO.includes(r.estado)));
+  const venc=curso.filter(esVencida).length;
+  const semana=curso.filter(r=>{const s=r.fecha_entrega_comprometida;if(!s)return false;const d=-diasDesde(s);return d>=0&&d<=7;}).length;
+  const sinFecha=curso.filter(r=>!r.fecha_entrega_comprometida).length;
+  const opts=v=>ESTADOS.map(e=>`<option value="${e.v}" ${e.v===v?'selected':''}>${e.l}</option>`).join('');
+  document.getElementById('vista').innerHTML=`
+    <div class="kpi-grid">
+      <div class="kpi-card blue"><div class="kpi-label">Trabajos en curso</div><div class="kpi-value">${curso.length}</div><div class="kpi-sub">${sumas(curso).txt}</div></div>
+      <div class="kpi-card red"><div class="kpi-label">Entrega vencida</div><div class="kpi-value">${venc}</div></div>
+      <div class="kpi-card orange"><div class="kpi-label">Vencen esta semana</div><div class="kpi-value">${semana}</div></div>
+      <div class="kpi-card"><div class="kpi-label">Sin fecha comprometida</div><div class="kpi-value">${sinFecha}</div></div>
+    </div>
+    <div class="panel"><div style="overflow-x:auto"><table>
+      <thead><tr><th>Entrega</th><th>N°</th><th>Cliente</th><th>Trabajo</th><th>Estado</th><th>Responsable</th><th>Avance</th><th style="text-align:right">Neto</th><th></th></tr></thead>
+      <tbody>${curso.length?curso.map(r=>{const s=semaforo(r);const e=ESTADO[r.estado];const av=Number(r.avance||0);
+        return `<tr class="fila-pres">
+          <td style="white-space:nowrap"><input type="date" class="cel-in ${esVencida(r)?'vencida':''}" style="width:126px" value="${r.fecha_entrega_comprometida||''}" onchange="actualizarCampo('${r.id}','fecha_entrega_comprometida',this.value)"><div style="font-size:11px;color:${s.c};padding-left:6px"><span class="sem" style="background:${s.c}"></span>${s.t}</div></td>
+          <td class="mono" style="white-space:nowrap">${escH(r.numero||'—')}</td>
+          <td style="font-size:12px">${escH(nombreCliente(r))}</td>
+          <td style="min-width:200px;max-width:320px;font-size:12.5px">${escH(r.descripcion||'—')}</td>
+          <td><select class="sel-estado" style="${pill(e)}" onchange="actualizarCampo('${r.id}','estado',this.value)">${opts(r.estado)}</select></td>
+          <td><input class="cel-in" style="width:105px" value="${escH(r.responsable||'')}" placeholder="—" onchange="actualizarCampo('${r.id}','responsable',this.value)"></td>
+          <td style="white-space:nowrap"><input type="number" min="0" max="100" step="5" class="cel-in mono" style="width:52px" value="${av}" onchange="actualizarCampo('${r.id}','avance',this.value)">%<div class="avance-bar"><div style="width:${av}%"></div></div></td>
+          <td class="mono" style="text-align:right;white-space:nowrap">${fmtMon(r.precio_venta,r.moneda)}</td>
+          <td><button class="btn btn-sm btn-ghost" onclick="editarPresupuesto('${r.id}')">Editar</button></td></tr>`;}).join('')
+        :'<tr><td colspan="9" style="text-align:center;padding:40px;color:var(--muted)">No hay trabajos en curso</td></tr>'}</tbody>
+    </table></div></div>`;
+}
+
+// ── Edición rápida (tabla, kanban, tablero) ───────────────────
 async function actualizarCampo(id,campo,valor){
   const r=_pres.find(x=>x.id===id); if(!r) return;
   const payload={};
@@ -542,9 +875,10 @@ async function actualizarCampo(id,campo,valor){
     await PresupuestosAPI.actualizarPresupuesto(id,payload);
     Object.assign(r,payload);
     registrarAuditoria('presupuestos','editar_'+campo,'presupuestos',id,`${r.numero||''}: ${campo} → ${payload[campo]??''}`);
-    toast('Guardado','success',1200);
+    toast(campo==='estado'?`${r.numero||'Cotización'} → ${(ESTADO[valor]||{}).l||valor}`:'Guardado','success',1500);
   }catch(e){ toast('Error: '+(e?.message||String(e)),'error'); }
-  renderPresupuestos();
+  if(campo==='responsable') llenarCombos();
+  render();
 }
 
 // Tiempo real: si otra persona o Claude (por Supabase) cambia algo, se refresca solo
@@ -558,7 +892,7 @@ function suscribirTiempoReal(){
             window._rtPend=true; return;
           }
           _pres=await PresupuestosAPI.getPresupuestos({});
-          renderPresupuestos();
+          llenarCombos(); render();
         },700);
       })
       .subscribe(st=>{ document.getElementById('live').style.display=(st==='SUBSCRIBED')?'':'none'; });
@@ -573,8 +907,39 @@ function siguienteNumero(){
   return max?`${max+1}/${anio}`:'';
 }
 
+function toggleClienteOtro(){
+  const otro=document.getElementById('np-cliente').value==='__otro';
+  document.getElementById('np-cliente-nombre').style.display=otro?'':'none';
+}
+
+// Revisión: mismo número + "Rev. N", queda anotada en las notas
+function nuevaRevision(){
+  const el=document.getElementById('np-numero');
+  const m=el.value.match(/^(.*?)(?:\s+Rev\.\s*(\d+))?$/);
+  const n=(m&&m[2]?+m[2]:0)+1;
+  el.value=(m?m[1]:el.value).trim()+' Rev. '+n;
+  const obs=document.getElementById('np-obs');
+  obs.value=`Rev. ${n} (${fmtF(hoy())}): `+(obs.value?'\n'+obs.value:'');
+  document.getElementById('np-estado').value='cotizada';
+  obs.focus(); obs.setSelectionRange(`Rev. ${n} (${fmtF(hoy())}): `.length,`Rev. ${n} (${fmtF(hoy())}): `.length);
+  toast('Anotá qué cambió y ajustá el precio. Se guarda al tocar Guardar.','info',4000);
+}
+// Duplicar: misma info, número nuevo, como cotización nueva
+function duplicarPresupuesto(){
+  editId=null;
+  document.getElementById('pres-titulo').textContent='Nueva cotización (copia)';
+  document.getElementById('btn-revision').style.display='none';
+  document.getElementById('btn-duplicar').style.display='none';
+  document.getElementById('np-numero').value=siguienteNumero();
+  document.getElementById('np-estado').value='cotizada';
+  document.getElementById('np-fecha-envio').value=hoy();
+  ['np-oc','np-fecha-conf','np-entrega'].forEach(id=>document.getElementById(id).value='');
+  document.getElementById('np-avance').value=0;
+  toast('Copia lista: revisá los datos y guardá.','info',3000);
+}
+
 function exportarExcel(){
-  const {rows}=filtrarPres();
+  const rows=_vista==='lista'?(()=>{const est=document.getElementById('f-estado').value;let r=filtrar();if(est==='abiertas')r=r.filter(x=>ABIERTOS.includes(x.estado));else if(est==='vencidas')r=r.filter(esVencida);else if(est)r=r.filter(x=>x.estado===est);return r;})():filtrar({usarPeriodo:_vista==='tablero'});
   const data=rows.map(r=>({
     'N° cotización':r.numero||'', 'Fecha':r.fecha_envio||'', 'Cliente':nombreCliente(r), 'Trabajo':r.descripcion||'',
     'Detalle':r.detalle||'', 'Cantidad':r.cantidad??'', 'Moneda':r.moneda||'ARS', 'Neto':Number(r.precio_venta||0),
@@ -583,13 +948,16 @@ function exportarExcel(){
     'Fecha confirmación':r.fecha_confirmacion||'', 'Avance %':Number(r.avance||0), 'Responsable':r.responsable||'', 'Notas':r.observaciones||'',
   }));
   const ws=XLSX.utils.json_to_sheet(data);
-  const wb=XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb,ws,'Seguimiento');
-  XLSX.writeFile(wb,'Seguimiento_presupuestos_'+hoy()+'.xlsx');
+  const wb=XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb,ws,'Presupuestos');
+  XLSX.writeFile(wb,'Presupuestos_'+hoy()+'.xlsx');
 }
 
 function abrirNuevo(){
   editId=null;
-  document.getElementById('pres-titulo').textContent='Nuevo presupuesto';
+  document.getElementById('pres-titulo').textContent='Nueva cotización';
+  document.getElementById('btn-revision').style.display='none';
+  document.getElementById('btn-duplicar').style.display='none';
+  document.getElementById('np-cliente-nombre').value='';
   ['np-numero','np-descripcion','np-detalle','np-oc','np-obs','np-neto','np-cantidad','np-responsable','np-fecha-conf','np-entrega'].forEach(id=>document.getElementById(id).value='');
   document.getElementById('np-numero').value=siguienteNumero();
   document.getElementById('np-estado').value='cotizada';
@@ -605,10 +973,14 @@ async function editarPresupuesto(id){
   const r=await PresupuestosAPI.getPresupuestoById(id);
   if(!r) return;
   editId=id;
-  document.getElementById('pres-titulo').textContent='Editar presupuesto';
+  document.getElementById('pres-titulo').textContent='Editar cotización '+(r.numero||'');
+  document.getElementById('btn-revision').style.display='';
+  document.getElementById('btn-duplicar').style.display='';
   document.getElementById('np-empresa').value=r.empresa_id;
   await cargarDatosModal();
-  document.getElementById('np-cliente').value=r.cliente_id||'';
+  document.getElementById('np-cliente').value=r.cliente_id||(r.cliente_nombre?'__otro':'');
+  document.getElementById('np-cliente-nombre').value=r.cliente_nombre||'';
+  toggleClienteOtro();
   await cargarContratosCliente();
   document.getElementById('np-numero').value=r.numero||'';
   document.getElementById('np-descripcion').value=r.descripcion||'';
@@ -629,8 +1001,6 @@ async function editarPresupuesto(id){
   const items=await PresupuestosAPI.getItemsPresupuesto(id);
   if(items.length){
     items.forEach(it=>agregarItemRow(it.descripcion,it.cantidad,it.precio_unitario,it.contrato_item_id));
-  } else {
-    for(let i=0;i<3;i++) agregarItemRow();
   }
   document.getElementById('modal-pres').classList.add('show');
 }
@@ -653,7 +1023,8 @@ async function guardarPresupuesto(estadoOverride){
 
   const payload={
     empresa_id:document.getElementById('np-empresa').value,
-    cliente_id:document.getElementById('np-cliente').value||null,
+    cliente_id:(v=>v&&v!=='__otro'?v:null)(document.getElementById('np-cliente').value),
+    cliente_nombre:document.getElementById('np-cliente').value==='__otro'?(document.getElementById('np-cliente-nombre').value.trim()||null):null,
     numero:numero||null,
     descripcion:desc,
     detalle:document.getElementById('np-detalle').value.trim()||null,
