@@ -120,7 +120,7 @@
     <h2>Presupuestos</h2>
     <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap">
       <span class="live" id="live" style="display:none" title="Los cambios de otros usuarios (o de Claude) aparecen solos"><i></i>En vivo</span>
-      <button class="btn btn-ghost" onclick="exportarExcel()">Exportar Excel</button>
+      <button class="btn btn-ghost" onclick="exportarPresupuestos()">Exportar Excel</button>
       <button class="btn btn-primary" onclick="abrirNuevo()">+ Nueva cotización</button>
     </div>
   </div>
@@ -491,9 +491,9 @@ let _orden={col:'numero',dir:-1};
 let _abiertos=new Set();
 let _kMas={};
 
-const fmtNum=v=>new Intl.NumberFormat('es-AR',{minimumFractionDigits:2,maximumFractionDigits:2}).format(v||0);
+const fmtDec=v=>new Intl.NumberFormat('es-AR',{minimumFractionDigits:2,maximumFractionDigits:2}).format(v||0);
 const fmtCorto=v=>{const a=Math.abs(v||0);if(a>=1e9)return '$ '+(v/1e9).toLocaleString('es-AR',{maximumFractionDigits:2})+' mil M';if(a>=1e6)return '$ '+(v/1e6).toLocaleString('es-AR',{maximumFractionDigits:1})+' M';if(a>=1e3)return '$ '+Math.round(v/1e3).toLocaleString('es-AR')+' k';return fmt(v);};
-const fmtMon=(v,m)=>m==='USD'?'US$ '+fmtNum(v):fmt(v);
+const fmtMon=(v,m)=>m==='USD'?'US$ '+fmtDec(v):fmt(v);
 const escH=s=>String(s??'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
 const pill=e=>`background:color-mix(in srgb, var(${e.c}) 18%, transparent);color:var(${e.c})`;
 const nombreCliente=r=>r.clientes?.nombre||r.cliente_nombre||'Sin cliente';
@@ -508,7 +508,7 @@ function sumPesos(rs){return rs.reduce((s,r)=>s+(enPesos(r)??0),0);}
 function sumas(rs){
   const ars=rs.filter(r=>r.moneda!=='USD').reduce((s,r)=>s+Number(r.precio_venta||0),0);
   const usd=rs.filter(r=>r.moneda==='USD').reduce((s,r)=>s+Number(r.precio_venta||0),0);
-  return {ars,usd,txt:fmt(ars)+(usd?' + US$ '+fmtNum(usd):'')};
+  return {ars,usd,txt:fmt(ars)+(usd?' + US$ '+fmtDec(usd):'')};
 }
 
 async function cargarPresupuestos(){
@@ -605,7 +605,7 @@ function renderTablero(){
   const ticket=ganadas.length?sumPesos(ganadas)/ganadas.length:0;
 
   document.getElementById('vista').innerHTML=`
-    ${usdSinTc.length?`<div class="aviso-usd">Hay ${usdSinTc.length} cotizaciones en USD (US$ ${fmtNum(sumas(usdSinTc).usd)}) que no se suman a los totales en pesos. Cargá un tipo de cambio en "TC USD" para incluirlas.</div>`:''}
+    ${usdSinTc.length?`<div class="aviso-usd">Hay ${usdSinTc.length} cotizaciones en USD (US$ ${fmtDec(sumas(usdSinTc).usd)}) que no se suman a los totales en pesos. Cargá un tipo de cambio en "TC USD" para incluirlas.</div>`:''}
     <div class="kpi6">
       <div class="kpi-card blue"><div class="kpi-label">Cotizado en el período</div><div class="kpi-value">${fmtCorto(sumPesos(rs))}</div><div class="kpi-sub">${rs.length} cotizaciones</div></div>
       <div class="kpi-card green"><div class="kpi-label">Ganado en el período</div><div class="kpi-value">${fmtCorto(sumPesos(ganadas))}</div><div class="kpi-sub">${ganadas.length} cotiz. · ${tasaN===null?'sin decididas':`aprobación ${tasaN}% (${tasaM}% en $)`}</div></div>
@@ -732,7 +732,7 @@ function renderLista(){
 
   const chips=ESTADOS.map(e=>{const rs=base.filter(r=>r.estado===e.v);if(!rs.length&&['borrador','en_produccion','terminada','facturada'].includes(e.v)) return '';
     return `<div class="pipe ${est===e.v?'activo':''}" onclick="document.getElementById('f-estado').value=(document.getElementById('f-estado').value==='${e.v}'?'abiertas':'${e.v}');render()" style="border-top:3px solid var(${e.c})">
-      <div class="l">${e.l}</div><div class="n">${rs.length}</div><div class="m">${fmtCorto(sumas(rs).ars)}${sumas(rs).usd?'<br>US$ '+fmtNum(sumas(rs).usd):''}</div></div>`;}).join('');
+      <div class="l">${e.l}</div><div class="n">${rs.length}</div><div class="m">${fmtCorto(sumas(rs).ars)}${sumas(rs).usd?'<br>US$ '+fmtDec(sumas(rs).usd):''}</div></div>`;}).join('');
 
   const opts=v=>ESTADOS.map(e=>`<option value="${e.v}" ${e.v===v?'selected':''}>${e.l}</option>`).join('');
   document.getElementById('vista').innerHTML=`
@@ -809,7 +809,7 @@ function renderKanban(){
       const total=items.length; const mostrar=_kMas[e.v]?items:items.slice(0,LIM);
       const sm=sumas(items);
       return `<div class="kcol" data-estado="${e.v}" ondragover="event.preventDefault();this.classList.add('over')" ondragleave="this.classList.remove('over')" ondrop="soltarK(event,'${e.v}')">
-        <div class="khead" style="border-top:3px solid var(${e.c});border-radius:12px 12px 0 0"><div class="t">${e.l} <span style="color:var(--muted)">· ${total}</span></div><div class="m">${fmtCorto(sm.ars)}${sm.usd?' + US$ '+fmtNum(sm.usd):''}</div></div>
+        <div class="khead" style="border-top:3px solid var(${e.c});border-radius:12px 12px 0 0"><div class="t">${e.l} <span style="color:var(--muted)">· ${total}</span></div><div class="m">${fmtCorto(sm.ars)}${sm.usd?' + US$ '+fmtDec(sm.usd):''}</div></div>
         <div class="kbody">${mostrar.map(r=>{const s=semaforo(r);const av=Number(r.avance||0);
           return `<div class="kcard" draggable="true" ondragstart="event.dataTransfer.setData('text/plain','${r.id}');this.classList.add('drag')" ondragend="this.classList.remove('drag')" onclick="editarPresupuesto('${r.id}')">
             <div class="n"><span>${escH(r.numero||'—')}</span><span>${fmtF(r.fecha_envio)}</span></div>
@@ -938,7 +938,7 @@ function duplicarPresupuesto(){
   toast('Copia lista: revisá los datos y guardá.','info',3000);
 }
 
-function exportarExcel(){
+function exportarPresupuestos(){
   const rows=_vista==='lista'?(()=>{const est=document.getElementById('f-estado').value;let r=filtrar();if(est==='abiertas')r=r.filter(x=>ABIERTOS.includes(x.estado));else if(est==='vencidas')r=r.filter(esVencida);else if(est)r=r.filter(x=>x.estado===est);return r;})():filtrar({usarPeriodo:_vista==='tablero'});
   const data=rows.map(r=>({
     'N° cotización':r.numero||'', 'Fecha':r.fecha_envio||'', 'Cliente':nombreCliente(r), 'Trabajo':r.descripcion||'',
