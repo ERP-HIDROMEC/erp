@@ -40,6 +40,20 @@
   .btn-xs{padding:3px 8px;font-size:11px;border-radius:6px;}
   .live{font-size:11px;color:var(--muted);display:flex;align-items:center;gap:6px;}
   .live i{width:8px;height:8px;border-radius:50%;background:var(--green);display:inline-block;}
+  .chips-fac{display:flex;gap:10px;flex-wrap:wrap;padding:14px 20px 4px;}
+  .chip-f{background:var(--bg3);border:1px solid var(--border);border-radius:10px;padding:8px 14px;cursor:pointer;min-width:150px;}
+  .chip-f:hover{border-color:var(--muted);} .chip-f.on{outline:2px solid var(--blue);outline-offset:-1px;}
+  .chip-f .t{font-size:10.5px;color:var(--muted);text-transform:uppercase;letter-spacing:.6px;}
+  .chip-f .v{font-family:'DM Mono',monospace;font-weight:600;font-size:15px;margin-top:2px;}
+  .chip-f .n{font-size:11px;color:var(--muted);}
+  .badge-n{background:var(--orange);color:#111;border-radius:10px;padding:0 7px;font-size:11px;font-weight:700;margin-left:4px;}
+  .pf-grupo{border-bottom:1px solid var(--border);}
+  .pf-head{display:flex;align-items:center;gap:14px;padding:12px 20px;background:var(--bg3);}
+  .pf-tabla{width:100%;border-collapse:collapse;} .pf-tabla td{padding:7px 10px;border-bottom:1px solid var(--border-light);}
+  .pf-tabla td:first-child{padding-left:20px;}
+  .pf-barra{position:sticky;bottom:0;display:flex;gap:14px;align-items:center;justify-content:flex-end;padding:12px 20px;background:var(--bg2);border-top:1px solid var(--blue);box-shadow:0 -6px 20px rgba(0,0,0,.35);font-size:13px;flex-wrap:wrap;}
+  .rc-grid{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:8px;}
+  .rc-grid input{width:100%;}
   @media(max-width:1300px){.kpi6{grid-template-columns:repeat(3,minmax(0,1fr));}}
   @media(max-width:900px){.grid2,.grid2b{grid-template-columns:1fr;}.kpi6{grid-template-columns:repeat(2,minmax(0,1fr));}}
   /* TABS */
@@ -84,32 +98,25 @@
   </div>
 
   <div class="tabs">
-    <button class="tab active" data-t="tablero" onclick="cambiarTab('tablero',this)">Tablero</button>
-    <button class="tab" data-t="facturas" onclick="cambiarTab('facturas',this)">Facturas</button>
+    <button class="tab active" data-t="facturas" onclick="cambiarTab('facturas',this)">Facturas</button>
+    <button class="tab" data-t="para-facturar" onclick="cambiarTab('para-facturar',this)">Para facturar <span id="badge-pf" class="badge-n" style="display:none"></span></button>
     <button class="tab" data-t="cobros" onclick="cambiarTab('cobros',this)">Cobros</button>
     <button class="tab" data-t="cuenta-corriente" onclick="cambiarTab('cuenta-corriente',this)">Cuenta corriente</button>
   </div>
 
-  <!-- FILTROS TABLERO -->
-  <div id="filtros-tablero" class="filtros">
-    <select id="t-periodo" onchange="renderTableroFac()">
-      <option value="mes">Este mes</option>
-      <option value="3m">Últimos 3 meses</option>
-      <option value="6m" selected>Últimos 6 meses</option>
-      <option value="12m">Últimos 12 meses</option>
-      <option value="anio">Este año</option>
-      <option value="todo">Todo</option>
-    </select>
-    <select id="t-empresa" onchange="renderTableroFac()">
+  <!-- FILTROS PARA FACTURAR -->
+  <div id="filtros-pf" class="filtros" style="display:none">
+    <select id="pf-empresa" onchange="renderParaFacturar()">
       <option value="">Todas las empresas</option>
       <option value="a1000000-0000-0000-0000-000000000001">Hidromec</option>
       <option value="a2000000-0000-0000-0000-000000000002">Placemem</option>
     </select>
-    <span style="font-size:12px;color:var(--muted)">El período aplica a facturado y cobrado; lo pendiente es siempre la foto de hoy.</span>
+    <input type="text" id="pf-buscar" placeholder="Cliente, remito u OC..." oninput="clearTimeout(window._tPF);window._tPF=setTimeout(renderParaFacturar,250)" style="min-width:220px">
+    <label style="font-size:12px;color:var(--muted);display:flex;align-items:center;gap:6px"><input type="checkbox" id="pf-historicos" onchange="renderParaFacturar()"> Incluir históricos (migrados)</label>
   </div>
 
   <!-- FILTROS FACTURAS -->
-  <div id="filtros-facturas" class="filtros" style="display:none">
+  <div id="filtros-facturas" class="filtros">
     <select id="f-empresa" onchange="cargarFacturas()">
       <option value="">Todas las empresas</option>
       <option value="a1000000-0000-0000-0000-000000000001">Hidromec</option>
@@ -121,6 +128,7 @@
       <option value="cobrada_parcial">Cobrada parcial</option>
       <option value="cobrada">Cobrada</option>
       <option value="vencida">Vencida</option>
+      <option value="proximas">Vencen en 7 días</option>
       <option value="anulada">Anulada</option>
     </select>
     <select id="f-tipo" onchange="cargarFacturas()">
@@ -232,11 +240,12 @@
     <div class="form-row">
       <div class="form-group">
         <label>Fecha emisión</label>
-        <input type="date" id="nf-fecha-emision">
+        <input type="date" id="nf-fecha-emision" onchange="sugerirVencimiento()">
       </div>
       <div class="form-group">
         <label>Fecha cobro estimada</label>
         <input type="date" id="nf-fecha-cobro">
+        <div id="nf-venc-hint" style="font-size:11px;color:var(--blue);margin-top:4px"></div>
       </div>
     </div>
     <div class="form-row">
@@ -583,6 +592,44 @@
 </div>
 
 <!-- MODAL IMPORT AFIP -->
+<div class="modal-overlay" id="modal-recibo">
+  <div class="modal" style="max-width:820px;width:96vw">
+    <h3>💰 Registrar cobro del cliente</h3>
+    <p style="font-size:13px;color:var(--muted);margin-bottom:16px"><strong id="rc-cliente" style="color:var(--text)"></strong> · Cargá lo que pagó y tocá <strong>Repartir</strong>: se aplica a las facturas más viejas primero. Podés corregir a mano cuánto va a cada una.</p>
+    <div class="form-row">
+      <div class="form-group"><label>Fecha de cobro</label><input type="date" id="rc-fecha"></div>
+      <div class="form-group"><label>Monto recibido (neto, lo que entró)</label><input type="number" id="rc-monto" step="0.01" oninput="rcTotales()" style="color:var(--green);font-weight:600"></div>
+    </div>
+    <div class="form-row">
+      <div class="form-group"><label>Método</label><select id="rc-metodo"><option value="transferencia">Transferencia</option><option value="echeq">E-Cheq</option><option value="cheque">Cheque</option><option value="efectivo">Efectivo</option><option value="otro">Otro</option></select></div>
+      <div class="form-group"><label>N° OP del cliente / cheque / referencia</label><input type="text" id="rc-ref" placeholder="Opcional"></div>
+    </div>
+    <div class="form-group" style="margin-bottom:12px"><label>Retenciones que hizo el cliente</label>
+      <div class="rc-grid">
+        <input type="number" id="rc-ret-iva" placeholder="IVA" step="0.01" oninput="rcTotales()">
+        <input type="number" id="rc-ret-ganancias" placeholder="Ganancias" step="0.01" oninput="rcTotales()">
+        <input type="number" id="rc-ret-iibb" placeholder="IIBB" step="0.01" oninput="rcTotales()">
+        <input type="number" id="rc-ret-suss" placeholder="SUSS" step="0.01" oninput="rcTotales()">
+        <input type="number" id="rc-ret-otras" placeholder="Otras" step="0.01" oninput="rcTotales()">
+      </div>
+      <div style="display:flex;gap:10px;align-items:center;margin-top:6px"><span style="font-size:12px;color:var(--muted)">Período retenciones</span><input type="month" id="rc-periodo" style="width:auto"></div>
+    </div>
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;gap:10px;flex-wrap:wrap">
+      <div style="font-size:12px;font-weight:600;color:var(--muted);text-transform:uppercase;letter-spacing:.8px">Facturas pendientes</div>
+      <button class="btn btn-ghost btn-sm" onclick="rcAuto()">↧ Repartir automáticamente</button>
+    </div>
+    <div style="max-height:280px;overflow:auto;border:1px solid var(--border);border-radius:10px">
+      <table><thead><tr><th>Factura</th><th>Emisión</th><th>Vence</th><th style="text-align:right">Saldo</th><th style="text-align:right">Aplicar</th></tr></thead><tbody id="rc-tabla"></tbody></table>
+    </div>
+    <div id="rc-tot" style="font-size:12.5px;margin-top:10px;color:var(--muted)"></div>
+    <div class="form-group" style="margin-top:10px"><label>Observaciones</label><input type="text" id="rc-obs" placeholder="Opcional"></div>
+    <div class="modal-footer">
+      <button class="btn btn-ghost" onclick="cerrarModal('modal-recibo')">Cancelar</button>
+      <button class="btn btn-success" onclick="confirmarRecibo()">Registrar cobro</button>
+    </div>
+  </div>
+</div>
+
 <div class="modal-overlay" id="modal-import">
   <div class="modal">
     <h3>Importar comprobantes AFIP</h3>
@@ -613,7 +660,7 @@
 <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
 <script>
 
-let tabActual='tablero';
+let tabActual='facturas';
 let facturaEditId=null;
 let _facturaOrigenAlAbrir=null;
 let _montoNcAlAbrir=0;
@@ -894,157 +941,246 @@ function actualizarInfoNC(){
 
 
 
-// ============ TABLERO DE FACTURACIÓN ============
-// Todo en pesos: las facturas en USD usan su equivalente en pesos (monto_total_ars).
-let _tabFac=[], _tabCob=[], _tabCharts={};
-const FCOL={fact:'#338ced',cob:'#00a888',venc:'#e76624',avencer:'#338ced'};
-const fmtCortoF=v=>{const a=Math.abs(v||0);if(a>=1e9)return '$ '+(v/1e9).toLocaleString('es-AR',{maximumFractionDigits:2})+' mil M';if(a>=1e6)return '$ '+(v/1e6).toLocaleString('es-AR',{maximumFractionDigits:1})+' M';if(a>=1e3)return '$ '+Math.round(v/1e3).toLocaleString('es-AR')+' k';return fmt(v);};
+// ══════════════════════════════════════════════════════════════
+// UTILIDADES COMUNES (mejoras 18/12)
+// ══════════════════════════════════════════════════════════════
 const escF=s=>String(s??'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
 const enArsF=r=>Number(r.monto_total_ars||r.monto_total||0);
-// Saldo pendiente en pesos: total - NC aplicadas - lo ya cobrado (cobros parciales)
+// Saldo pendiente en pesos: total - NC aplicadas - lo ya cobrado (pagos parciales)
 function saldoArsF(r){
   const tot=Number(r.monto_total||0), ars=enArsF(r), nc=Number(r.monto_nc_acumulado||0);
-  const neto=tot?ars*(1-nc/tot):0;
-  return Math.max(neto-Number(r.monto_cobrado||0),0);
+  return Math.max((tot?ars*(1-nc/tot):0)-Number(r.monto_cobrado||0),0);
 }
 const esDeudaF=r=>r.tipo!=='NC'&&!['cobrada','anulada'].includes(r.estado);
 const diasF=f=>f?Math.floor((new Date(hoy()+'T12:00:00')-new Date(f+'T12:00:00'))/86400000):0;
-
-function periodoTab(){
-  const p=document.getElementById('t-periodo').value; const h=hoy(); const d=new Date(h+'T12:00:00');
-  const iso=x=>x.toISOString().slice(0,10);
-  if(p==='mes') return [h.slice(0,8)+'01',h];
-  if(p==='3m'){const x=new Date(d);x.setMonth(x.getMonth()-2);x.setDate(1);return [iso(x),h];}
-  if(p==='6m'){const x=new Date(d);x.setMonth(x.getMonth()-5);x.setDate(1);return [iso(x),h];}
-  if(p==='12m'){const x=new Date(d);x.setMonth(x.getMonth()-11);x.setDate(1);return [iso(x),h];}
-  if(p==='anio') return [h.slice(0,4)+'-01-01',h];
-  return ['0000-01-01','9999-12-31'];
-}
-
-async function cargarTablero(recargar=true){
-  if(recargar||!_tabFac.length){
-    document.getElementById('contenido').innerHTML='<div class="spinner-wrap"><div class="spinner"></div>Cargando...</div>';
-    [_tabFac,_tabCob]=await Promise.all([FacturasAPI.getFacturas({}),FacturasAPI.getCobros({})]);
-  }
-  renderTableroFac();
-}
-
-function renderTableroFac(){
-  Object.values(_tabCharts).forEach(c=>c.destroy()); _tabCharts={};
-  const emp=document.getElementById('t-empresa').value;
-  const [d0,d1]=periodoTab();
-  const fac=_tabFac.filter(r=>!emp||r.empresa_id===emp);
-  const cob=_tabCob.filter(c=>!emp||c.empresa_id===emp);
-  const enPer=f=>f&&f>=d0&&f<=d1;
-  const facPer=fac.filter(r=>enPer(r.fecha_emision)&&r.tipo!=='NC'&&r.estado!=='anulada');
-  const ncPer=fac.filter(r=>enPer(r.fecha_emision)&&r.tipo==='NC'&&r.estado!=='anulada');
-  const cobPer=cob.filter(c=>enPer(c.fecha));
-  const deuda=fac.filter(esDeudaF);
-  const h=hoy();
-  const vencidas=deuda.filter(r=>r.fecha_cobro_estimada&&r.fecha_cobro_estimada<h);
-  const en7=deuda.filter(r=>r.fecha_cobro_estimada&&r.fecha_cobro_estimada>=h&&diasF(r.fecha_cobro_estimada)>=-7);
-  const sum=(a,f)=>a.reduce((s,x)=>s+f(x),0);
-  // Días promedio de cobro: desde la emisión hasta el cobro, ponderado por monto
-  const facById=Object.fromEntries(fac.map(r=>[r.id,r]));
-  let pd=0,pm=0; cobPer.forEach(c=>{const f=facById[c.factura_id];if(f&&f.fecha_emision){const d=Math.max(0,Math.round((new Date(c.fecha)-new Date(f.fecha_emision))/86400000));pd+=d*Number(c.monto||0);pm+=Number(c.monto||0);}});
-  const diasCobro=pm?Math.round(pd/pm):null;
-
-  document.getElementById('contenido').innerHTML=`<div style="padding:18px 20px">
-    <div class="kpi6">
-      <div class="kpi-card blue"><div class="kpi-label">Facturado en el período</div><div class="kpi-value">${fmtCortoF(sum(facPer,enArsF))}</div><div class="kpi-sub">${facPer.length} comprobantes${ncPer.length?` · NC ${fmtCortoF(sum(ncPer,enArsF))}`:''}</div></div>
-      <div class="kpi-card green"><div class="kpi-label">Cobrado en el período</div><div class="kpi-value">${fmtCortoF(sum(cobPer,c=>Number(c.monto||0)))}</div><div class="kpi-sub">${cobPer.length} cobros registrados</div></div>
-      <div class="kpi-card orange" style="cursor:pointer" onclick="irAFacturas('pendiente')"><div class="kpi-label">Por cobrar hoy</div><div class="kpi-value">${fmtCortoF(sum(deuda,saldoArsF))}</div><div class="kpi-sub">${deuda.length} facturas pendientes</div></div>
-      <div class="kpi-card red" style="cursor:pointer" onclick="irAFacturas('vencida')"><div class="kpi-label">Vencido</div><div class="kpi-value">${fmtCortoF(sum(vencidas,saldoArsF))}</div><div class="kpi-sub">${vencidas.length} facturas vencidas</div></div>
-      <div class="kpi-card blue"><div class="kpi-label">Vence en 7 días</div><div class="kpi-value">${fmtCortoF(sum(en7,saldoArsF))}</div><div class="kpi-sub">${en7.length} facturas</div></div>
-      <div class="kpi-card purple"><div class="kpi-label">Días promedio de cobro</div><div class="kpi-value">${diasCobro===null?'—':diasCobro+' d'}</div><div class="kpi-sub">desde la emisión, en el período</div></div>
-    </div>
-    <div class="grid2">
-      <div class="card"><h4>Facturado y cobrado por mes</h4><div class="sub">En pesos. Los cobros se registran en el sistema desde marzo 2026.</div>
-        <div class="leyenda"><span><i style="background:${FCOL.fact}"></i>Facturado</span><span><i style="background:${FCOL.cob}"></i>Cobrado</span></div>
-        <div class="chart-box"><canvas id="chf-mes"></canvas></div></div>
-      <div class="card"><h4>Quién nos debe</h4><div class="sub">Top 8 por saldo pendiente. Clic para ver su cuenta corriente.</div>
-        <div class="leyenda"><span><i style="background:${FCOL.venc}"></i>Vencido</span><span><i style="background:${FCOL.avencer}"></i>A vencer</span></div>
-        <div class="chart-box"><canvas id="chf-deu"></canvas></div></div>
-    </div>
-    <div class="grid2b">
-      <div class="card"><h4>Antigüedad de la deuda</h4><div class="sub">Saldo pendiente según días de vencida</div>
-        <div class="chart-box" style="height:220px"><canvas id="chf-edad"></canvas></div></div>
-      <div class="card"><h4>Para cobrar: vencidas más viejas</h4><div class="sub">Registrá el cobro desde acá</div>${tablaVencidasF(vencidas)}</div>
-    </div></div>`;
-  graficosFac(fac,cob,deuda);
-}
-
-function irAFacturas(estado){
-  document.getElementById('f-estado').value=estado;
-  document.getElementById('f-mes').value='';
-  cambiarTab('facturas',document.querySelector('.tabs .tab[data-t="facturas"]'));
-}
-
 function datosCobroF(r){
-  const acumNC=Number(r.monto_nc_acumulado||0);
-  const saldoNeto=Math.max(Number(r.monto_total||0)-acumNC,0);
-  const tcCobro=r.moneda==='USD'?(Number(r.tipo_cambio)||(Number(r.monto_total)?Number(r.monto_total_ars||0)/Number(r.monto_total):1)):1;
-  return {saldo:Math.max(Math.round(saldoNeto*tcCobro*100)/100-Number(r.monto_cobrado||0),0),neto:Math.round(Number(r.monto_neto||0)*tcCobro*100)/100};
+  const saldoNeto=Math.max(Number(r.monto_total||0)-Number(r.monto_nc_acumulado||0),0);
+  const tc=r.moneda==='USD'?(Number(r.tipo_cambio)||(Number(r.monto_total)?Number(r.monto_total_ars||0)/Number(r.monto_total):1)):1;
+  return {saldo:Math.max(Math.round(saldoNeto*tc*100)/100-Number(r.monto_cobrado||0),0),neto:Math.round(Number(r.monto_neto||0)*tc*100)/100};
 }
 
-function tablaVencidasF(venc){
-  const rs=venc.slice().sort((a,b)=>String(a.fecha_cobro_estimada).localeCompare(String(b.fecha_cobro_estimada))).slice(0,10);
-  if(!rs.length) return '<div style="color:var(--muted);font-size:12px;padding:10px 0">No hay facturas vencidas. 👌</div>';
-  return `<table class="mini-tabla">${rs.map(r=>{const d=diasF(r.fecha_cobro_estimada);const c=datosCobroF(r);
-    const col=d>60?'var(--red)':d>30?'var(--orange)':'var(--muted)';
-    return `<tr><td><span class="dias" style="color:${col};border:1px solid ${col}">${d} d</span></td>
-      <td><div style="font-weight:500">${escF(r.clientes?.nombre||'—')}</div><div style="color:var(--muted);font-size:11px">${escF(r.numero_factura||'')} · venció ${fmtF(r.fecha_cobro_estimada)}</div></td>
-      <td class="mono" style="text-align:right;white-space:nowrap">${fmt(saldoArsF(r))}</td>
-      <td style="text-align:right"><button class="btn btn-success btn-xs" onclick="abrirCobro('${r.id}','${r.empresa_id}','${escF(r.numero_factura)}','${c.saldo}','${c.neto}')">Cobrar</button></td></tr>`;}).join('')}</table>`;
+// Todas las facturas (para los accesos rápidos), con caché corta
+let _facTodas=[], _facTodasTs=0;
+async function facturasTodas(forzar){
+  if(forzar||!_facTodas.length||Date.now()-_facTodasTs>60000){ _facTodas=await FacturasAPI.getFacturas({}); _facTodasTs=Date.now(); }
+  return _facTodas;
 }
 
-function graficosFac(fac,cob,deuda){
-  if(!window.Chart) return;
-  const [d0,d1]=periodoTab();
-  const tip={backgroundColor:'#0d1117',borderColor:'rgba(255,255,255,.12)',borderWidth:1,titleColor:'#f0f2f5',bodyColor:'#c8cdd8',padding:10};
-  const ejeX={grid:{display:false},ticks:{color:'#8b93a8',font:{size:11}},border:{color:'rgba(255,255,255,.12)'}};
-  const ejeY={grid:{color:'rgba(255,255,255,.06)'},ticks:{color:'#8b93a8',font:{size:11},callback:v=>fmtCortoF(v)},border:{display:false}};
-  const MES=['ene','feb','mar','abr','may','jun','jul','ago','sep','oct','nov','dic'];
-  // 1) por mes
-  const m={};
-  fac.filter(r=>r.fecha_emision&&r.fecha_emision>=d0&&r.fecha_emision<=d1&&r.estado!=='anulada').forEach(r=>{const k=r.fecha_emision.slice(0,7);m[k]=m[k]||{f:0,c:0};m[k].f+=(r.tipo==='NC'?-1:1)*enArsF(r);});
-  cob.filter(c=>c.fecha&&c.fecha>=d0&&c.fecha<=d1).forEach(c=>{const k=c.fecha.slice(0,7);m[k]=m[k]||{f:0,c:0};m[k].c+=Number(c.monto||0);});
-  const ks=Object.keys(m).sort();
-  const bar=(l,d,c)=>({label:l,data:d,backgroundColor:c,borderRadius:4,borderSkipped:'start',maxBarThickness:26,categoryPercentage:.7,barPercentage:.9});
-  _tabCharts.mes=new Chart(document.getElementById('chf-mes'),{type:'bar',
-    data:{labels:ks.map(k=>MES[+k.slice(5)-1]+' '+k.slice(2,4)),datasets:[bar('Facturado',ks.map(k=>m[k].f),FCOL.fact),bar('Cobrado',ks.map(k=>m[k].c),FCOL.cob)]},
-    options:{responsive:true,maintainAspectRatio:false,animation:false,plugins:{legend:{display:false},tooltip:{...tip,mode:'index',intersect:false,callbacks:{label:c=>` ${c.dataset.label}: ${fmt(c.parsed.y)}`}}},scales:{x:ejeX,y:ejeY}}});
-  // 2) deudores
-  const dd={};
-  deuda.forEach(r=>{const n=r.clientes?.nombre||'Sin cliente';dd[n]=dd[n]||{v:0,a:0,t:0,id:r.cliente_id,emp:r.empresa_id};const s=saldoArsF(r);
-    if(r.fecha_cobro_estimada&&r.fecha_cobro_estimada<hoy()) dd[n].v+=s; else dd[n].a+=s; dd[n].t+=s;});
-  let arr=Object.entries(dd).sort((a,b)=>b[1].t-a[1].t);
-  if(arr.length>8){const r=arr.slice(7).reduce((s,[,v])=>({v:s.v+v.v,a:s.a+v.a,t:s.t+v.t}),{v:0,a:0,t:0});arr=arr.slice(0,7).concat([['Otros',r]]);}
-  const hb=(l,k,c)=>({label:l,data:arr.map(([,v])=>v[k]),backgroundColor:c,borderColor:'#161b24',borderWidth:{right:2,left:0,top:0,bottom:0},borderRadius:4,borderSkipped:'start',maxBarThickness:22});
-  _tabCharts.deu=new Chart(document.getElementById('chf-deu'),{type:'bar',
-    data:{labels:arr.map(([n])=>n),datasets:[hb('Vencido','v',FCOL.venc),hb('A vencer','a',FCOL.avencer)]},
-    options:{indexAxis:'y',responsive:true,maintainAspectRatio:false,animation:false,
-      plugins:{legend:{display:false},tooltip:{...tip,mode:'index',intersect:false,callbacks:{label:c=>` ${c.dataset.label}: ${fmt(c.parsed.x)}`,footer:i=>'Total: '+fmt(i.reduce((s,x)=>s+x.parsed.x,0))}}},
-      scales:{x:{...ejeY,stacked:true,ticks:{...ejeY.ticks,maxRotation:0,maxTicksLimit:5}},y:{stacked:true,grid:{display:false},ticks:{color:'#c8cdd8',font:{size:11},callback:function(v){const l=this.getLabelForValue(v);return l.length>22?l.slice(0,21)+'…':l;}},border:{color:'rgba(255,255,255,.12)'}}},
-      onClick:(e,els)=>{if(!els.length)return;const [n,v]=arr[els[0].index];if(n==='Otros'||!v.id)return;abrirCCCliente(v.emp,v.id);}}});
-  // 3) antigüedad
-  const B=[['A vencer',-1e9,0],['1–30 d',1,30],['31–60 d',31,60],['61–90 d',61,90],['más de 90 d',91,1e9]];
-  const vals=B.map(([,a,b])=>deuda.filter(r=>{const d=r.fecha_cobro_estimada?diasF(r.fecha_cobro_estimada):0;return d>=a&&d<=b;}));
-  _tabCharts.edad=new Chart(document.getElementById('chf-edad'),{type:'bar',
-    data:{labels:B.map(b=>b[0]),datasets:[{label:'Saldo',data:vals.map(v=>v.reduce((s,r)=>s+saldoArsF(r),0)),backgroundColor:B.map((b,i)=>i===0?FCOL.avencer:FCOL.venc),borderRadius:4,borderSkipped:'start',maxBarThickness:46}]},
-    options:{responsive:true,maintainAspectRatio:false,animation:false,plugins:{legend:{display:false},tooltip:{...tip,callbacks:{label:c=>` ${fmt(c.parsed.y)} · ${vals[c.dataIndex].length} facturas`}}},scales:{x:ejeX,y:ejeY}}});
+// Accesos rápidos arriba de la lista: tocás uno y filtra
+async function renderChipsFac(){
+  const el=document.getElementById('chips-fac'); if(!el) return;
+  const emp=document.getElementById('f-empresa').value;
+  const todas=(await facturasTodas()).filter(r=>!emp||r.empresa_id===emp);
+  const deuda=todas.filter(esDeudaF); const h=hoy();
+  const venc=deuda.filter(r=>r.fecha_cobro_estimada&&r.fecha_cobro_estimada<h);
+  const prox=deuda.filter(r=>r.fecha_cobro_estimada&&r.fecha_cobro_estimada>=h&&diasF(r.fecha_cobro_estimada)>=-7);
+  const parc=deuda.filter(r=>Number(r.monto_cobrado||0)>0);
+  const sum=a=>a.reduce((s,r)=>s+saldoArsF(r),0);
+  const est=document.getElementById('f-estado').value;
+  const chip=(k,t,a,c)=>`<div class="chip-f ${est===k?'on':''}" onclick="chipFac('${k}')" style="border-left:3px solid ${c}"><div class="t">${t}</div><div class="v">${fmt(sum(a))}</div><div class="n">${a.length} facturas</div></div>`;
+  el.innerHTML=chip('pendiente','Por cobrar',deuda,'var(--orange)')+chip('vencida','Vencidas',venc,'var(--red)')+chip('proximas','Vencen en 7 días',prox,'var(--blue)')+(parc.length?chip('cobrada_parcial','Con pago parcial',parc,'var(--purple)'):'');
+}
+function chipFac(k){
+  const sel=document.getElementById('f-estado');
+  sel.value=(sel.value===k)?'':k;
+  document.getElementById('f-mes').value='';
+  cargarFacturas();
 }
 
-async function abrirCCCliente(empId,clienteId){
-  cambiarTab('cuenta-corriente',document.querySelector('.tabs .tab[data-t="cuenta-corriente"]'));
-  document.getElementById('cc-empresa').value=empId;
-  await cargarClientesCC();
-  document.getElementById('cc-cliente').value=clienteId;
-  cargarCuentaCorriente();
+// Vencimiento sugerido: el mismo plazo que se usó en la última factura del cliente
+async function sugerirVencimiento(){
+  const cli=document.getElementById('nf-cliente').value;
+  const fe=document.getElementById('nf-fecha-emision').value;
+  const out=document.getElementById('nf-venc-hint');
+  if(out) out.textContent='';
+  if(!cli||!fe||document.getElementById('nf-fecha-cobro').value) return;
+  const {data}=await db.from('facturas_emitidas').select('fecha_emision,fecha_cobro_estimada')
+    .eq('cliente_id',cli).not('fecha_cobro_estimada','is',null).neq('tipo','NC')
+    .order('fecha_emision',{ascending:false}).limit(10);
+  // Plazo típico del cliente: la mediana de sus últimas facturas (ignora las cargadas con 0 días)
+  const gaps=(data||[]).map(u=>Math.round((new Date(u.fecha_cobro_estimada)-new Date(u.fecha_emision))/86400000)).filter(g=>g>0&&g<=365).sort((x,y)=>x-y);
+  if(!gaps.length) return;
+  const dias=gaps[Math.floor(gaps.length/2)];
+  const d=new Date(fe+'T12:00:00'); d.setDate(d.getDate()+dias);
+  document.getElementById('nf-fecha-cobro').value=d.toISOString().slice(0,10);
+  if(out) out.textContent=`Sugerido: ${dias} días, el plazo habitual de este cliente`;
 }
 
-// ============ ACCIONES QUE ANTES ERAN SQL ============
-// Factura cobrada por error → vuelve a pendiente: borra sus cobros y las retenciones vinculadas
+// ══════════════════════════════════════════════════════════════
+// PARA FACTURAR: remitos pendientes agrupados por cliente
+// ══════════════════════════════════════════════════════════════
+let _pfRemitos=[], _pfSel=new Set();
+async function cargarParaFacturar(){
+  document.getElementById('contenido').innerHTML='<div class="spinner-wrap"><div class="spinner"></div>Cargando...</div>';
+  _pfRemitos=(await RemitosAPI.getRemitos({estados:['emitido','aceptado','aceptado_parcial'],sinFactura:true})).filter(r=>r.tipo!=='interno');
+  _pfSel=new Set([..._pfSel].filter(id=>_pfRemitos.some(r=>r.id===id)));
+  renderParaFacturar(); actualizarBadgePF(true);
+}
+async function actualizarBadgePF(yaCargado){
+  try{
+    if(!yaCargado) _pfRemitos=(await RemitosAPI.getRemitos({estados:['emitido','aceptado','aceptado_parcial'],sinFactura:true})).filter(r=>r.tipo!=='interno');
+    const n=_pfRemitos.filter(r=>!r.migrado).length; const b=document.getElementById('badge-pf');
+    if(b){ b.textContent=n; b.style.display=n?'':'none'; }
+  }catch(e){}
+}
+function renderParaFacturar(){
+  const emp=document.getElementById('pf-empresa').value;
+  const q=document.getElementById('pf-buscar').value.toLowerCase().trim();
+  const hist=document.getElementById('pf-historicos').checked;
+  let rs=_pfRemitos.filter(r=>(hist||!r.migrado)&&(!emp||r.empresa_id===emp));
+  if(q) rs=rs.filter(r=>[r.clientes?.nombre,r.numero_formateado,r.orden_compra,r.titulo].some(x=>String(x||'').toLowerCase().includes(q)));
+  const grupos={};
+  rs.forEach(r=>{const k=r.empresa_id+'|'+(r.cliente_id||'');(grupos[k]=grupos[k]||{cli:r.clientes?.nombre||'Sin cliente',emp:r.empresas?.nombre||'',empId:r.empresa_id,cliId:r.cliente_id,rs:[]}).rs.push(r);});
+  const lista=Object.values(grupos).map(g=>({...g,total:g.rs.reduce((s,r)=>s+Number(r.total_valorizado||0),0),viejo:Math.max(...g.rs.map(r=>diasF(r.fecha)))}))
+    .sort((a,b)=>b.total-a.total);
+  const tot=rs.reduce((s,r)=>s+Number(r.total_valorizado||0),0);
+  document.getElementById('contenido').innerHTML=`
+    <div style="padding:12px 20px;border-bottom:1px solid var(--border);font-size:12px;color:var(--muted);display:flex;justify-content:space-between;flex-wrap:wrap;gap:8px">
+      <span>${rs.length} remitos sin facturar · ${lista.length} clientes · <strong style="color:var(--text)">${fmt(tot)}</strong> neto</span>
+      <span>Tildá los remitos de un mismo cliente y tocá <strong>Facturar</strong>: la factura se arma sola con esos remitos.</span>
+    </div>
+    ${lista.length?lista.map(g=>{
+      const k=g.empId+'|'+(g.cliId||'');
+      const todosSel=g.rs.every(r=>_pfSel.has(r.id));
+      return `<div class="pf-grupo">
+        <div class="pf-head">
+          <label style="display:flex;align-items:center;gap:10px;cursor:pointer;flex:1;min-width:0">
+            <input type="checkbox" ${todosSel?'checked':''} onchange="pfSelGrupo('${k}',this.checked)" style="width:15px;height:15px;accent-color:var(--blue)">
+            <div style="min-width:0"><div style="font-weight:600">${escF(g.cli)}</div><div style="font-size:11px;color:var(--muted)">${escF(g.emp)} · ${g.rs.length} remito(s) · el más viejo de hace ${g.viejo} días</div></div>
+          </label>
+          <div class="mono" style="font-weight:600;white-space:nowrap">${fmt(g.total)}</div>
+          <button class="btn btn-sm btn-primary" onclick="pfFacturarGrupo('${k}')">Facturar todo</button>
+        </div>
+        <table class="pf-tabla"><tbody>${g.rs.sort((a,b)=>String(a.fecha).localeCompare(String(b.fecha))).map(r=>{const d=diasF(r.fecha);
+          return `<tr>
+            <td style="width:30px"><input type="checkbox" ${_pfSel.has(r.id)?'checked':''} onchange="pfSel('${r.id}',this.checked)" style="width:14px;height:14px;accent-color:var(--blue)"></td>
+            <td class="mono" style="white-space:nowrap">${escF(r.numero_formateado||'—')}${r.migrado?' <span style="font-size:10px;color:var(--muted)">hist.</span>':''}</td>
+            <td class="mono" style="white-space:nowrap;font-size:12px">${fmtF(r.fecha)} <span style="font-size:10px;color:${d>30?'var(--red)':d>15?'var(--orange)':'var(--muted)'}">(${d} d)</span></td>
+            <td style="font-size:12px">${escF(r.titulo||r.descripcion_gral||'')}</td>
+            <td class="mono" style="font-size:12px;color:var(--muted)">${r.orden_compra?'OC '+escF(r.orden_compra):''}</td>
+            <td class="mono" style="text-align:right;white-space:nowrap">${Number(r.total_valorizado||0)?fmt(r.total_valorizado):'<span style="color:var(--orange);font-size:11px">sin valorizar</span>'}</td>
+          </tr>`;}).join('')}</tbody></table>
+      </div>`;}).join(''):'<div style="text-align:center;padding:40px;color:var(--muted)">No hay remitos pendientes de facturar 👌</div>'}
+    <div id="pf-barra" class="pf-barra" style="display:none"></div>`;
+  pfBarra();
+}
+function pfSel(id,on){ on?_pfSel.add(id):_pfSel.delete(id); pfBarra(); }
+function pfSelGrupo(k,on){ _pfRemitos.filter(r=>r.empresa_id+'|'+(r.cliente_id||'')===k).forEach(r=>on?_pfSel.add(r.id):_pfSel.delete(r.id)); renderParaFacturar(); }
+function pfBarra(){
+  const b=document.getElementById('pf-barra'); if(!b) return;
+  const sel=_pfRemitos.filter(r=>_pfSel.has(r.id));
+  if(!sel.length){b.style.display='none';return;}
+  const clientes=new Set(sel.map(r=>r.empresa_id+'|'+(r.cliente_id||'')));
+  b.style.display='flex';
+  b.innerHTML=`<span><strong>${sel.length}</strong> remito(s) · <strong class="mono">${fmt(sel.reduce((s,r)=>s+Number(r.total_valorizado||0),0))}</strong> neto</span>
+    ${clientes.size>1?'<span style="color:var(--orange)">Son de distintos clientes: una factura es de un solo cliente.</span>':''}
+    <button class="btn btn-ghost btn-sm" onclick="_pfSel.clear();renderParaFacturar()">Limpiar</button>
+    <button class="btn btn-primary btn-sm" ${clientes.size>1?'disabled':''} onclick="pfFacturar([..._pfSel])">Facturar seleccionados →</button>`;
+}
+function pfFacturarGrupo(k){ pfFacturar(_pfRemitos.filter(r=>r.empresa_id+'|'+(r.cliente_id||'')===k&&(document.getElementById('pf-historicos').checked||!r.migrado)).map(r=>r.id)); }
+
+// Abre "Nueva factura" con cliente, remitos, importes y OC ya cargados
+async function pfFacturar(ids){
+  const rs=_pfRemitos.filter(r=>ids.includes(r.id));
+  if(!rs.length) return;
+  if(new Set(rs.map(r=>r.empresa_id+'|'+r.cliente_id)).size>1){toast('Elegí remitos de un solo cliente.','warn');return;}
+  abrirNuevaFactura();
+  document.getElementById('modal-titulo').textContent=`Nueva factura desde ${rs.length} remito(s)`;
+  document.getElementById('nf-empresa').value=rs[0].empresa_id;
+  await cargarClientesPorEmpresa();
+  document.getElementById('nf-cliente').value=rs[0].cliente_id||'';
+  _remitosSeleccionados=rs.map(r=>r.id);
+  await cargarRemitosParaFactura();
+  for(const r of rs){ if(!_remitosDetalles[r.id]){ const items=await RemitosAPI.getItemsRemito(r.id); _remitosDetalles[r.id]={remito:r,items:items||[]}; } }
+  const neto=Math.round(rs.reduce((s,r)=>s+Number(r.total_valorizado||0),0)*100)/100;
+  document.getElementById('nf-neto').value=neto?neto.toFixed(2):'';
+  document.getElementById('nf-iva').value=neto?(Math.round(neto*21)/100).toFixed(2):'';
+  calcularTotal();
+  const ocs=[...new Set(rs.map(r=>r.orden_compra).filter(Boolean))];
+  if(ocs.length) document.getElementById('nf-obs').value='OC: '+ocs.join(', ');
+  renderRemitosSeleccionados(); actualizarDiferencia();
+  document.getElementById('nf-fecha-cobro').value='';
+  await sugerirVencimiento();
+  setTimeout(()=>document.getElementById('nf-numero').focus(),100);
+  toast('Revisá el importe (neto + IVA 21%) y cargá el N° de factura.','info',4500);
+}
+
+// ══════════════════════════════════════════════════════════════
+// RECIBO: un pago del cliente que cancela varias facturas
+// ══════════════════════════════════════════════════════════════
+let _rcFacturas=[], _rcEmp=null, _rcCli=null;
+async function abrirRecibo(empId,cliId,cliNombre){
+  _rcEmp=empId; _rcCli=cliId;
+  const {data}=await db.from('facturas_emitidas').select('*').eq('cliente_id',cliId).eq('empresa_id',empId).neq('tipo','NC').not('estado','in','("cobrada","anulada")').order('fecha_emision');
+  _rcFacturas=(data||[]).map(r=>({...r,saldo:datosCobroF(r).saldo})).filter(r=>r.saldo>0.5);
+  if(!_rcFacturas.length){toast('Este cliente no tiene facturas pendientes.','info');return;}
+  document.getElementById('rc-cliente').textContent=cliNombre||'';
+  document.getElementById('rc-fecha').value=hoy();
+  ['rc-monto','rc-ref','rc-obs','rc-ret-iva','rc-ret-ganancias','rc-ret-iibb','rc-ret-suss','rc-ret-otras'].forEach(i=>document.getElementById(i).value='');
+  document.getElementById('rc-periodo').value=hoy().slice(0,7);
+  rcRender();
+  document.getElementById('modal-recibo').classList.add('show');
+}
+function rcRet(){return ['iva','ganancias','iibb','suss','otras'].reduce((s,t)=>s+(parseFloat(document.getElementById('rc-ret-'+t).value)||0),0);}
+// Reparte lo recibido (efectivo + retenciones) empezando por la factura más vieja
+function rcAuto(){
+  let resto=(parseFloat(document.getElementById('rc-monto').value)||0)+rcRet();
+  _rcFacturas.forEach(f=>{const a=Math.min(f.saldo,Math.max(resto,0));f.aplicar=Math.round(a*100)/100;resto-=a;});
+  rcRender(true);
+}
+function rcRender(soloTabla){
+  const tb=document.getElementById('rc-tabla');
+  tb.innerHTML=_rcFacturas.map((f,i)=>{const d=diasF(f.fecha_cobro_estimada);const v=f.fecha_cobro_estimada&&d>0;
+    return `<tr><td class="mono">${escF(f.numero_factura||'')}</td><td class="mono" style="font-size:12px">${fmtF(f.fecha_emision)}</td>
+      <td style="font-size:12px;${v?'color:var(--red)':''}">${f.fecha_cobro_estimada?fmtF(f.fecha_cobro_estimada)+(v?` (${d} d)`:''):'—'}</td>
+      <td class="mono" style="text-align:right">${fmt(f.saldo)}</td>
+      <td style="text-align:right"><input type="number" step="0.01" min="0" value="${f.aplicar||''}" oninput="_rcFacturas[${i}].aplicar=parseFloat(this.value)||0;rcTotales()" style="width:130px;text-align:right;padding:5px 8px;background:var(--bg2);border:1px solid var(--border);border-radius:6px;color:var(--text);font-family:'DM Mono',monospace"></td></tr>`;}).join('');
+  rcTotales();
+}
+function rcTotales(){
+  const recibido=(parseFloat(document.getElementById('rc-monto').value)||0)+rcRet();
+  const aplicado=_rcFacturas.reduce((s,f)=>s+(f.aplicar||0),0);
+  const dif=recibido-aplicado;
+  document.getElementById('rc-tot').innerHTML=`Recibido (con retenciones): <strong class="mono">${fmt(recibido)}</strong> · Aplicado: <strong class="mono">${fmt(aplicado)}</strong> · <span style="color:${Math.abs(dif)<1?'var(--green)':'var(--orange)'}">${Math.abs(dif)<1?'Cuadra ✓':(dif>0?'Sobran ':'Faltan ')+fmt(Math.abs(dif))}</span>`;
+}
+async function confirmarRecibo(){
+  const monto=parseFloat(document.getElementById('rc-monto').value)||0;
+  const fecha=document.getElementById('rc-fecha').value;
+  const ret=rcRet();
+  const aplic=_rcFacturas.filter(f=>(f.aplicar||0)>0);
+  if(!fecha||!monto){toast('Cargá fecha y monto recibido.','warn');return;}
+  if(!aplic.length){toast('Aplicá el pago a al menos una factura (botón "Repartir").','warn');return;}
+  const totAplic=aplic.reduce((s,f)=>s+f.aplicar,0);
+  if(Math.abs(totAplic-(monto+ret))>1&&!(await confirmar(`Lo aplicado (${fmt(totAplic)}) no coincide con lo recibido + retenciones (${fmt(monto+ret)}). ¿Registrar igual?`))) return;
+  const nro='REC-'+String(Date.now()).slice(-6)+'-'+new Date().getFullYear();
+  const metodo=document.getElementById('rc-metodo').value, ref=document.getElementById('rc-ref').value||null, obs=document.getElementById('rc-obs').value||null;
+  const proporcionEfectivo=(monto+ret)?monto/(monto+ret):1;
+  let err=0;
+  for(const f of aplic){
+    try{
+      // Cobro en efectivo proporcional; la deuda se cancela por lo aplicado (efectivo + retenciones)
+      await FacturasAPI.registrarCobro({empresa_id:_rcEmp,factura_id:f.id,fecha,monto:Math.round(f.aplicar*proporcionEfectivo*100)/100,metodo_pago:metodo,numero_cheque:ref,observaciones:(obs?obs+' | ':'')+'Recibo '+nro});
+      const completa=f.aplicar>=f.saldo-1;
+      const upd=completa?{estado:'cobrada'}:{monto_cobrado:Number(f.monto_cobrado||0)+f.aplicar};
+      const {error}=await db.from('facturas_emitidas').update(upd).eq('id',f.id); if(error) throw error;
+      await registrarAuditoria('facturas',completa?'marcar_cobrada':'cobro_parcial','facturas_emitidas',f.id,`Recibo ${nro}: ${f.aplicar}`);
+    }catch(e){console.warn(e);err++;}
+  }
+  // Retenciones: vinculadas a la factura con mayor importe aplicado
+  const principal=aplic.slice().sort((a,b)=>b.aplicar-a.aplicar)[0];
+  const periodo=document.getElementById('rc-periodo').value;
+  for(const t of ['iva','ganancias','iibb','suss','otras']){
+    const m=parseFloat(document.getElementById('rc-ret-'+t).value)||0; if(!m) continue;
+    try{ await FacturasAPI.crearRetencion({empresa_id:_rcEmp,cliente_id:_rcCli,factura_id:principal.id,tipo:t,monto:m,fecha,periodo,observaciones:'Recibo '+nro}); }catch(e){console.warn(e);}
+  }
+  cerrarModal('modal-recibo');
+  toast(err?`Recibo ${nro} con ${err} error(es). Revisá las facturas.`:`Recibo ${nro} registrado: ${aplic.length} factura(s).`,err?'warn':'success',6000);
+  _facTodasTs=0; recargarTabActual();
+}
+
+// ══════════════════════════════════════════════════════════════
+// ACCIONES QUE ANTES ERAN SQL
+// ══════════════════════════════════════════════════════════════
 async function marcarImpaga(id,numero){
   const {data:cobs}=await db.from('cobros').select('id,monto,fecha').eq('factura_id',id);
   const {data:rets}=await db.from('retenciones').select('id,monto').eq('factura_id',id);
@@ -1052,7 +1188,7 @@ async function marcarImpaga(id,numero){
   const msg=`¿Marcar la factura <strong>${escF(numero)}</strong> como impaga?<br><br>`+
     ((cobs||[]).length?`Se van a borrar <strong>${cobs.length} cobro(s)</strong> por ${fmt(tot)}`:'No tiene cobros registrados')+
     ((rets||[]).length?` y <strong>${rets.length} retención(es)</strong> vinculadas`:'')+'.'+
-    `<br><span style="color:var(--muted);font-size:12px">Retenciones cargadas antes de este cambio no están vinculadas a la factura: si hubo, borralas a mano en Impuestos.</span>`;
+    `<br><span style="color:var(--muted);font-size:12px">Las retenciones cargadas antes del 18/12/2026 no quedaron vinculadas a la factura: si hubo, borralas a mano en Impuestos.</span>`;
   if(!(await confirmar(msg,{tipo:'danger',titulo:'Marcar impaga',labelOk:'Sí, marcar impaga'}))) return;
   try{
     if((cobs||[]).length){const {error}=await db.from('cobros').delete().eq('factura_id',id);if(error)throw error;}
@@ -1061,17 +1197,17 @@ async function marcarImpaga(id,numero){
     await registrarAuditoria('facturas','marcar_impaga','facturas_emitidas',id,`${numero}: ${cobs?.length||0} cobros borrados (${tot})`);
     toast(`Factura ${numero} vuelve a pendiente.`,'success');
   }catch(e){toast('Error: '+(e?.message||String(e)),'error');}
-  recargarTabActual();
+  cerrarModal('modal-detalle-fc'); _facTodasTs=0; recargarTabActual();
 }
 
 function recargarTabActual(){
-  if(tabActual==='tablero') cargarTablero();
-  else if(tabActual==='facturas') cargarFacturas();
+  if(tabActual==='facturas') cargarFacturas();
+  else if(tabActual==='para-facturar') cargarParaFacturar();
   else if(tabActual==='cobros') cargarCobros();
   else if(tabActual==='cuenta-corriente') cargarCuentaCorriente();
+  else if(tabActual==='remitos') cargarRemitos();
 }
 
-// Excel de lo que se ve en la pestaña Facturas
 function exportarFacturasExcel(){
   const rows=window._facRows||[];
   if(!rows.length){toast('No hay facturas para exportar.','warn');return;}
@@ -1083,13 +1219,13 @@ function exportarFacturasExcel(){
   XLSX.writeFile(wb,'Facturas_'+hoy()+'.xlsx');
 }
 
-// En vivo: cuando alguien carga una factura o un cobro, se refresca solo
+// En vivo: cuando alguien carga una factura, un cobro o un remito, se refresca solo
 function suscribirTiempoRealFac(){
   try{
     const ch=db.channel('facturas-live');
-    ['facturas_emitidas','cobros'].forEach(t=>ch.on('postgres_changes',{event:'*',schema:'public',table:t},()=>{
+    ['facturas_emitidas','cobros','remitos_v2'].forEach(t=>ch.on('postgres_changes',{event:'*',schema:'public',table:t},()=>{
       clearTimeout(window._rtF);
-      window._rtF=setTimeout(()=>{ if(document.querySelector('.modal-overlay.show')||document.activeElement?.tagName==='INPUT') return; recargarTabActual(); },900);
+      window._rtF=setTimeout(()=>{ _facTodasTs=0; actualizarBadgePF(); if(document.querySelector('.modal-overlay.show')||document.activeElement?.tagName==='INPUT') return; recargarTabActual(); },900);
     }));
     ch.subscribe(st=>{const el=document.getElementById('live');if(el) el.style.display=(st==='SUBSCRIBED')?'':'none';});
   }catch(e){console.warn('Tiempo real no disponible:',e);}
@@ -1104,7 +1240,8 @@ async function init(){
   document.getElementById('nr-fecha').value=hoy();
   await cargarClientesPorEmpresa();
   await cargarClientesRemito();
-  await cargarTablero();
+  await cargarFacturas();
+  actualizarBadgePF();
   suscribirTiempoRealFac();
 }
 
@@ -1113,14 +1250,14 @@ function cambiarTab(tab,btn){
   tabActual=tab;
   document.querySelectorAll('.tab').forEach(t=>t.classList.remove('active'));
   btn.classList.add('active');
-  document.getElementById('filtros-tablero').style.display=tab==='tablero'?'flex':'none';
+  document.getElementById('filtros-pf').style.display=tab==='para-facturar'?'flex':'none';
   document.getElementById('filtros-facturas').style.display=tab==='facturas'?'flex':'none';
   document.getElementById('filtros-remitos').style.display=tab==='remitos'?'flex':'none';
   document.getElementById('filtros-cobros').style.display=tab==='cobros'?'flex':'none';
   document.getElementById('filtros-cc').style.display=tab==='cuenta-corriente'?'flex':'none';
   document.getElementById('btn-nuevo').style.display=tab==='cuenta-corriente'?'none':'';
   document.getElementById('btn-nuevo').textContent=tab==='remitos'?'+ Nuevo remito':tab==='cobros'?'+ Registrar cobro':'+ Nueva factura';
-  if(tab==='tablero') cargarTablero();
+  if(tab==='para-facturar') cargarParaFacturar();
   else if(tab==='facturas') cargarFacturas();
   else if(tab==='remitos') cargarRemitos();
   else if(tab==='cuenta-corriente') cargarCuentaCorriente();
@@ -1144,7 +1281,7 @@ async function cargarFacturas(){
 
   const filtros={};
   if(emp) filtros.empresaId=emp;
-  if(estado&&!['vencida','cobrada_parcial'].includes(estado)) filtros.estado=estado;
+  if(estado&&!['vencida','cobrada_parcial','proximas','pendiente'].includes(estado)) filtros.estado=estado;
   if(mes){
     filtros.fechaDesde=mes+'-01';
     // fechaHasta = último día del mes (incluyente) — FacturasAPI.getFacturas usa .lte
@@ -1164,7 +1301,9 @@ async function cargarFacturas(){
     estado_visual: r.estado!=='cobrada'&&r.estado!=='anulada'&&r.fecha_cobro_estimada&&r.fecha_cobro_estimada<hoyStr?'vencida':r.estado
   }));
   if(estado==='vencida') rows=rows.filter(r=>r.estado_visual==='vencida');
-  if(estado==='cobrada_parcial') rows=rows.filter(r=>r.estado==='pendiente'&&Number(r.monto_cobrado||0)>0);
+  if(estado==='cobrada_parcial') rows=rows.filter(r=>esDeudaF(r)&&Number(r.monto_cobrado||0)>0);
+  if(estado==='pendiente') rows=rows.filter(esDeudaF);
+  if(estado==='proximas') rows=rows.filter(r=>esDeudaF(r)&&r.fecha_cobro_estimada&&r.fecha_cobro_estimada>=hoyStr&&diasF(r.fecha_cobro_estimada)>=-7);
 
   rows=aplicarOrden('facturas', rows, {
     fecha_emision: r=>r.fecha_emision||'',
@@ -1206,8 +1345,10 @@ async function cargarFacturas(){
   window._facRows=rows;
 
   document.getElementById('contenido').innerHTML=`
+    <div id="chips-fac" class="chips-fac"></div>
     <div style="padding:12px 20px;display:flex;gap:20px;border-bottom:1px solid var(--border);flex-wrap:wrap">
       <span style="font-size:12px;color:var(--muted)">${rows.length} registros</span>
+      ${['pendiente','vencida','proximas','cobrada_parcial'].includes(estado)?`<span style="font-size:12px;color:var(--muted)">Saldo pendiente: <strong style="color:var(--orange)">${fmt(rows.reduce((s,r)=>s+saldoArsF(r),0))}</strong></span>`:''}
       <span style="font-size:12px;color:var(--muted)">Facturado: <strong style="color:var(--text)">${fmt(totalFac)}</strong></span>
       ${totalNC>0?`<span style="font-size:12px;color:var(--muted)" title="Informativo — ya reflejado en el saldo de cada factura, no se resta dos veces">NC emitidas: <strong style="color:var(--red)">-${fmt(totalNC)}</strong></span>`:''}
       <span style="font-size:12px;color:var(--muted)">Neto: <strong style="color:var(--green)">${fmt(neto)}</strong></span>
@@ -1258,8 +1399,9 @@ async function cargarFacturas(){
             </div>
           </td>
         </tr>`;
-      }).join(''):'<tr><td colspan="9" style="text-align:center;padding:40px;color:var(--muted)">Sin facturas</td></tr>'}</tbody>
+      }).join(''):'<tr><td colspan="11" style="text-align:center;padding:40px;color:var(--muted)">Sin facturas</td></tr>'}</tbody>
     </table></div>`;
+  renderChipsFac();
 }
 
 // ============ REMITOS ============
@@ -1395,6 +1537,8 @@ function abrirNuevaFactura(){
   document.getElementById('nf-estado').value='pendiente';
   document.getElementById('nf-tipo').value='A';
   document.getElementById('nf-fecha-emision').value=hoy();
+  document.getElementById('nf-fecha-cobro').value='';
+  document.getElementById('nf-venc-hint').textContent='';
   document.getElementById('grupo-fc-origen').style.display='none';
   document.getElementById('nf-fc-origen-info').style.display='none';
   renderRemitosSeleccionados();
@@ -1478,6 +1622,12 @@ async function guardarFactura(){
     return;
   }
 
+  // Evitar cargar dos veces el mismo número de factura
+  const _nroNuevo=document.getElementById('nf-numero').value.trim();
+  if(!facturaEditId&&_nroNuevo){
+    const {data:_dup}=await db.from('facturas_emitidas').select('id,estado').eq('empresa_id',document.getElementById('nf-empresa').value).eq('numero_factura',_nroNuevo).limit(1);
+    if(_dup&&_dup.length&&!(await confirmar(`Ya existe una factura con el número <strong>${escF(_nroNuevo)}</strong> (${_dup[0].estado}). ¿Cargarla igual?`,{tipo:'warn',titulo:'Número repetido',labelOk:'Cargar igual'}))) return;
+  }
   const payload={
     empresa_id:document.getElementById('nf-empresa').value,
     cliente_id:document.getElementById('nf-cliente').value,
@@ -2020,6 +2170,8 @@ document.addEventListener('DOMContentLoaded',()=>{
     _itemsNoVinculados.clear();
     renderRemitosSeleccionados();
     cargarRemitosParaFactura();
+    document.getElementById('nf-fecha-cobro').value='';
+    sugerirVencimiento();
   });
   const nfTotal=document.getElementById('nf-total');
   if(nfTotal) nfTotal.addEventListener('input',actualizarDiferencia);
@@ -2148,6 +2300,20 @@ async function abrirDetalleFc(facturaId){
       difEl.style.color=Math.abs(diff)<1?'var(--green)':Math.abs(diff)<fc.monto_total*0.01?'var(--orange)':'var(--red)';
     }
 
+    // Cobros y retenciones de esta factura + acciones
+    const [{data:_cobs},{data:_rets}]=await Promise.all([
+      db.from('cobros').select('fecha,monto,metodo_pago,numero_cheque,observaciones').eq('factura_id',facturaId).order('fecha'),
+      db.from('retenciones').select('tipo,monto').eq('factura_id',facturaId)]);
+    const _sal=datosCobroF(fc);
+    document.getElementById('dfc-cobros').innerHTML=`<div style="font-size:11px;font-weight:600;color:var(--muted);text-transform:uppercase;letter-spacing:0.9px;margin-bottom:8px">Cobros</div>`+
+      ((_cobs||[]).length?`<div style="border:1px solid var(--border);border-radius:10px;overflow:hidden"><table><tbody>${_cobs.map(c=>`<tr><td class="mono" style="font-size:12px">${fmtF(c.fecha)}</td><td style="font-size:12px">${escF(c.metodo_pago||'')}${c.numero_cheque?' · '+escF(c.numero_cheque):''}</td><td style="font-size:11px;color:var(--muted)">${escF(c.observaciones||'')}</td><td class="mono" style="text-align:right">${fmt(c.monto)}</td></tr>`).join('')}</tbody></table></div>`
+        :`<div style="font-size:12px;color:var(--muted)">${fc.estado==='cobrada'?'Cobrada sin cobro registrado en el sistema (anterior a marzo 2026 o cargada a mano).':'Sin cobros registrados.'}</div>`)+
+      ((_rets||[]).length?`<div style="font-size:12px;color:var(--muted);margin-top:6px">Retenciones: ${_rets.map(r=>escF(r.tipo)+' '+fmt(r.monto)).join(' · ')}</div>`:'')+
+      (esDeudaF(fc)?`<div style="margin-top:8px;font-size:13px">Saldo pendiente: <strong class="mono" style="color:var(--orange)">${fmt(_sal.saldo)}</strong>${fc.fecha_cobro_estimada?` · vence ${fmtF(fc.fecha_cobro_estimada)}`:''}</div>`:'');
+    document.getElementById('dfc-acciones').innerHTML=
+      (esDeudaF(fc)&&fc.tipo!=='ND'?`<button class="btn btn-success" onclick="cerrarModal('modal-detalle-fc');abrirCobro('${fc.id}','${fc.empresa_id}','${escF(fc.numero_factura)}','${_sal.saldo}','${_sal.neto}')">Registrar cobro</button>`:'')+
+      (fc.estado==='cobrada'&&fc.tipo!=='NC'?`<button class="btn btn-ghost" onclick="marcarImpaga('${fc.id}','${escF(fc.numero_factura)}')">Marcar impaga</button>`:'')+
+      (fc.cliente_id?`<button class="btn btn-ghost" onclick="cerrarModal('modal-detalle-fc');abrirCCCliente('${fc.empresa_id}','${fc.cliente_id}')">Cuenta corriente del cliente</button>`:'');
     document.getElementById('dfc-loading').style.display='none';
     document.getElementById('dfc-content').style.display='block';
   } catch(e){
@@ -2303,6 +2469,7 @@ async function cargarCuentaCorriente(){
           <div style="font-size:10px;color:var(--teal);text-transform:uppercase">Remitos pend. (a favor)</div>
           <div style="font-family:'DM Mono',monospace;font-size:14px;font-weight:600;color:var(--teal)">${fmt(totalRemitosPend)}</div>
         </div>
+        <button class="btn btn-success" style="align-self:center" onclick="abrirRecibo(document.getElementById('cc-empresa').value,document.getElementById('cc-cliente').value,document.getElementById('cc-cliente').selectedOptions[0]?.textContent)">💰 Registrar cobro</button>
         <button class="btn btn-primary" style="align-self:center" onclick="exportarCuentaCorrientePDF()">📄 Exportar PDF</button>
       </div>
     </div>
@@ -2347,6 +2514,15 @@ async function cargarCuentaCorriente(){
       </table>
     </div>`:''}
   `;
+}
+
+async function abrirCCCliente(empId,clienteId){
+  const btn=document.querySelector('.tabs .tab[data-t="cuenta-corriente"]');
+  cambiarTab('cuenta-corriente',btn);
+  document.getElementById('cc-empresa').value=empId;
+  await cargarClientesCC();
+  document.getElementById('cc-cliente').value=clienteId;
+  cargarCuentaCorriente();
 }
 
 async function cargarClientesCC(){
@@ -2535,6 +2711,9 @@ async function exportarCuentaCorrientePDF(){
         Esta factura no tiene remitos asociados.
       </div>
 
+      <!-- Cobros -->
+      <div id="dfc-cobros" style="margin-top:14px"></div>
+
       <!-- Observaciones -->
       <div id="dfc-obs-section" style="display:none;margin-top:14px">
         <div style="font-size:11px;font-weight:600;color:var(--muted);text-transform:uppercase;letter-spacing:0.9px;margin-bottom:6px">Observaciones</div>
@@ -2542,7 +2721,8 @@ async function exportarCuentaCorrientePDF(){
       </div>
     </div>
 
-    <div class="modal-footer">
+    <div class="modal-footer" style="flex-wrap:wrap">
+      <span id="dfc-acciones" style="display:flex;gap:8px;margin-right:auto;flex-wrap:wrap"></span>
       <button class="btn btn-ghost" onclick="cerrarModal('modal-detalle-fc')">Cerrar</button>
       <button class="btn btn-ghost" id="dfc-btn-editar" onclick="">Editar factura →</button>
     </div>
