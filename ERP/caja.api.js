@@ -67,27 +67,25 @@ const CajaAPI = (() => {
   //            cheques en cartera + cheques emitidos
   async function getFlujoCajaProyectado(empresaId, fechaDesde, fechaHasta) {
     let qF = db.from('facturas_emitidas')
-      .select('monto_total,fecha_cobro_estimada,empresa_id,clientes(nombre),empresas(nombre)')
+      .select('monto_total,monto_total_ars,monto_nc_acumulado,monto_cobrado,fecha_cobro_estimada,empresa_id,clientes(nombre),empresas(nombre)')
       .not('estado', 'in', '("cobrada","anulada")')
-      .gte('fecha_cobro_estimada', fechaDesde)
+      .neq('tipo', 'NC')
       .lte('fecha_cobro_estimada', fechaHasta)
       .order('fecha_cobro_estimada');
     let qE = db.from('egresos')
-      .select('monto,fecha_egreso,empresa_id,descripcion,empresas(nombre)')
+      .select('monto,monto_pagado,fecha_egreso,fecha_vencimiento_pago,empresa_id,descripcion,proveedores(nombre),empresas(nombre)')
       .eq('pagado', false)
-      .gte('fecha_egreso', fechaDesde)
-      .lte('fecha_egreso', fechaHasta)
       .order('fecha_egreso');
     let qCR = db.from('cheques')
       .select('monto,fecha_vencimiento,empresa_id,titular,numero,empresas(nombre)')
-      .eq('tipo', 'cartera')
-      .gte('fecha_vencimiento', fechaDesde)
+      .in('tipo', ['recibido','cartera'])
+      .eq('estado', 'pendiente')
       .lte('fecha_vencimiento', fechaHasta)
       .order('fecha_vencimiento');
     let qCE = db.from('cheques')
       .select('monto,fecha_vencimiento,empresa_id,titular,numero,empresas(nombre)')
       .eq('tipo', 'emitido')
-      .gte('fecha_vencimiento', fechaDesde)
+      .eq('estado', 'pendiente')
       .lte('fecha_vencimiento', fechaHasta)
       .order('fecha_vencimiento');
     if (empresaId) { qF=qF.eq('empresa_id',empresaId); qE=qE.eq('empresa_id',empresaId); qCR=qCR.eq('empresa_id',empresaId); qCE=qCE.eq('empresa_id',empresaId); }
@@ -99,7 +97,7 @@ const CajaAPI = (() => {
     ] = await Promise.all([qF, qE, qCR, qCE]);
     return {
       porCobrar:   porCobrar   || [],
-      porPagar:    porPagar    || [],
+      porPagar:    (porPagar || []).filter(r => (r.fecha_vencimiento_pago || r.fecha_egreso) <= fechaHasta),
       chqCartera:  chqCartera  || [],
       chqEmitidos: chqEmitidos || [],
     };

@@ -13,6 +13,7 @@
 <script src="empresas.api.js"></script>
 <script src="caja.api.js"></script>
 <script src="egresos.api.js"></script>
+<script src="clientes.api.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
 <style>
   .kpi-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:14px;margin-bottom:20px;}
@@ -45,7 +46,42 @@
   .import-summary span{font-size:13px;}
   input,select{padding:10px 12px;background:var(--bg3);border:1px solid var(--border);border-radius:8px;color:var(--text);font-size:13.5px;font-family:'DM Sans',sans-serif;outline:none;}
   input:focus,select:focus{border-color:var(--blue);}
-  @media(max-width:768px){.main{margin-left:0;padding:16px;}.kpi-grid{grid-template-columns:repeat(2,1fr);}  }
+  .cheque-estado.debitado{background:rgba(90,98,120,0.18);color:var(--text-soft);}
+  .cheque-estado.endosado{background:rgba(167,139,250,0.15);color:#a78bfa;}
+  .cheque-estado.anulado{background:rgba(90,98,120,0.15);color:#5a6278;text-decoration:line-through;}
+  .chq-tipo{font-size:11px;padding:2px 8px;border-radius:4px;}
+  .chq-tipo.em{background:rgba(239,68,68,0.12);color:var(--red);} .chq-tipo.re{background:rgba(16,185,129,0.15);color:var(--green);}
+  .aviso{background:rgba(251,191,36,0.08);border:1px solid rgba(251,191,36,0.3);color:var(--text-soft);border-radius:10px;padding:10px 14px;font-size:12.5px;margin-bottom:14px;}
+  .cuentas-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:14px;}
+  .cuenta-card{background:var(--bg2);border:1px solid var(--border);border-radius:12px;padding:16px 18px;}
+  .cc-nombre{font-weight:600;font-size:14px;} .cc-sub{font-size:11.5px;color:var(--muted);line-height:1.45;}
+  .cc-saldo{font-family:'DM Mono',monospace;font-size:24px;font-weight:600;margin:10px 0 4px;}
+  .seg{display:inline-flex;background:var(--bg2);border:1px solid var(--border);border-radius:8px;overflow:hidden;}
+  .seg button{background:none;border:none;color:var(--muted);padding:7px 14px;font-size:12.5px;cursor:pointer;font-family:inherit;}
+  .seg button.on{background:var(--blue);color:#fff;}
+  .sem-row{border-bottom:1px solid var(--border);} .sem-row.rojo{background:rgba(241,98,98,0.06);}
+  .sem-row summary{display:grid;grid-template-columns:190px 1fr 170px;gap:14px;align-items:center;padding:11px 18px;cursor:pointer;list-style:none;}
+  .sem-row summary::-webkit-details-marker{display:none;}
+  .sem-fecha{font-family:'DM Mono',monospace;font-size:12.5px;}
+  .sem-barras{display:flex;flex-direction:column;gap:4px;}
+  .sb{position:relative;height:16px;display:flex;align-items:center;}
+  .sb span{display:block;height:10px;border-radius:0 4px 4px 0;min-width:2px;}
+  .sb em{font-style:normal;font-size:11px;color:var(--text-soft);margin-left:8px;font-family:'DM Mono',monospace;white-space:nowrap;}
+  .sem-saldo{font-family:'DM Mono',monospace;text-align:right;font-weight:600;}
+  table.mini{width:100%;border-collapse:collapse;background:var(--bg3);} table.mini td{padding:6px 18px;border-top:1px solid var(--border-light);}
+  .live{font-size:11px;color:var(--muted);display:flex;align-items:center;gap:6px;}
+  .live i{width:8px;height:8px;border-radius:50%;background:var(--green);display:inline-block;}
+  @media(max-width:768px){.main{margin-left:0;padding:16px;}.kpi-grid{grid-template-columns:repeat(2,1fr);}.sem-row summary{grid-template-columns:1fr;}  }
+
+.ag-lbl{font-size:11px;color:var(--muted);margin-bottom:4px;text-transform:uppercase;letter-spacing:.04em}
+.ag-grupo{border-bottom:1px solid var(--border)}
+.ag-grupo>summary{display:flex;justify-content:space-between;padding:12px 18px;cursor:pointer;list-style:none;font-size:13.5px}
+.ag-grupo>summary::-webkit-details-marker{display:none}
+.ag-grupo>summary:hover{background:var(--bg3)}
+.ag-grupo table td{padding:8px 10px;border-top:1px solid var(--border);vertical-align:middle}
+.tag-lib{font-size:11px;color:var(--green);background:rgba(34,197,94,.1);padding:2px 8px;border-radius:10px}
+.pf-barra{position:sticky;bottom:0;gap:14px;align-items:center;flex-wrap:wrap;padding:12px 18px;background:var(--bg2);border-top:1px solid var(--blue);font-size:13px;z-index:5}
+.pf-barra .btn:last-child{margin-left:auto}
 </style>
 </head>
 <body>
@@ -55,9 +91,10 @@
 <main class="main">
   <div class="page-header">
     <h2>Caja y bancos</h2>
-    <div style="display:flex;gap:8px">
-      <button class="btn btn-ghost" onclick="cambiarTab('importar',document.querySelectorAll('.tab')[3])">↑ Importar Excel</button>
-      <button class="btn btn-ghost" onclick="abrirNuevoCheque()">+ Cheque</button>
+    <div style="display:flex;gap:8px;align-items:center">
+      <span class="live" id="live" style="display:none" title="Lo que cargan otros usuarios aparece solo"><i></i>En vivo</span>
+      <button class="btn btn-ghost" onclick="cambiarTab('importar',document.querySelector('.tabs .tab[data-t=importar]'))">↑ Importar Excel</button>
+      <button class="btn btn-ghost" onclick="abrirNuevoCheque('emitido')">+ Cheque</button>
       <button class="btn btn-primary" onclick="abrirNuevoMovimiento()">+ Movimiento</button>
     </div>
   </div>
@@ -76,24 +113,27 @@
       <option value="94583986">Banco Galicia 94583986 (Placemem)</option>
     </select>
     <input type="month" id="sel-mes" onchange="cargarTodo()" style="padding:8px 12px;background:var(--bg2);border:1px solid var(--border);border-radius:8px;color:var(--text);font-size:13px;font-family:'DM Sans',sans-serif;outline:none;">
-    <select id="sel-estado-cheque" onchange="if(tabActual==='cheques')cargarCheques()" style="padding:8px 12px;background:var(--bg2);border:1px solid var(--border);border-radius:8px;color:var(--text);font-size:13px;font-family:'DM Sans',sans-serif;outline:none;display:none">
+    <select id="sel-estado-cheque" onchange="if(tabActual==='cheques'){_chqVista='lista';cargarCheques();}" style="padding:8px 12px;background:var(--bg2);border:1px solid var(--border);border-radius:8px;color:var(--text);font-size:13px;font-family:'DM Sans',sans-serif;outline:none;display:none">
       <option value="">Todos los estados</option>
-      <option value="pendiente">Pendiente</option>
-      <option value="depositado">Pagado / Depositado</option>
-      <option value="vencido">Vencido</option>
-      <option value="rechazado">Rechazado</option>
-      <option value="anulado">Anulado</option>
+      <option value="pendiente">Pendientes</option>
+      <option value="debitado">Debitados</option>
+      <option value="depositado">Depositados</option>
+      <option value="endosado">Endosados</option>
+      <option value="rechazado">Rechazados</option>
+      <option value="anulado">Anulados</option>
     </select>
   </div>
 
   <div class="tabs">
-    <button class="tab active" onclick="cambiarTab('movimientos',this)">Movimientos</button>
-    <button class="tab" onclick="cambiarTab('cheques',this)">Cheques</button>
-    <button class="tab" onclick="cambiarTab('flujo',this)">Flujo proyectado</button>
-    <button class="tab" onclick="cambiarTab('ordenes',this)">💳 Órdenes de pago <span id="badge-ordenes" style="display:none;background:var(--red);color:#fff;border-radius:20px;padding:1px 7px;font-size:11px;margin-left:4px"></span></button>
+    <button class="tab active" data-t="cuentas" onclick="cambiarTab('cuentas',this)">Cuentas</button>
+    <button class="tab" data-t="movimientos" onclick="cambiarTab('movimientos',this)">Movimientos</button>
+    <button class="tab" data-t="cheques" onclick="cambiarTab('cheques',this)">Cheques</button>
+    <button class="tab" data-t="flujo" onclick="cambiarTab('flujo',this)">Flujo proyectado</button>
+    <button class="tab" data-t="agenda" onclick="cambiarTab('agenda',this)">📅 Agenda de pagos</button>
+    <button class="tab" data-t="ordenes" onclick="cambiarTab('ordenes',this)">💳 Órdenes de pago <span id="badge-ordenes" style="display:none;background:var(--red);color:#fff;border-radius:20px;padding:1px 7px;font-size:11px;margin-left:4px"></span></button>
     <button class="tab" onclick="cambiarTab('historial-op',this)">📋 Historial pagos</button>
     <button class="tab" onclick="cambiarTab('fci',this)">📈 FCI</button>
-    <button class="tab" onclick="cambiarTab('importar',this)">↑ Importar banco</button>
+    <button class="tab" data-t="importar" onclick="cambiarTab('importar',this)">↑ Importar banco</button>
   </div>
 
   <div class="kpi-grid" id="kpis"></div>
@@ -173,16 +213,16 @@
     <div class="form-row">
       <div class="form-group">
         <label>Empresa</label>
-        <select id="nc-empresa">
+        <select id="nc-empresa" onchange="toggleTipoCheque()">
           <option value="a1000000-0000-0000-0000-000000000001">Hidromec</option>
           <option value="a2000000-0000-0000-0000-000000000002">Placemem</option>
         </select>
       </div>
       <div class="form-group">
         <label>Tipo</label>
-        <select id="nc-tipo">
-          <option value="recibido">Recibido (de cliente)</option>
+        <select id="nc-tipo" onchange="toggleTipoCheque()">
           <option value="emitido">Emitido (a proveedor)</option>
+          <option value="recibido">Recibido (de cliente, e-Cheq)</option>
         </select>
       </div>
     </div>
@@ -190,6 +230,10 @@
       <div class="form-group">
         <label>N° Cheque</label>
         <input type="text" id="nc-numero" placeholder="00000001">
+      </div>
+      <div class="form-group" id="nc-grupo-cliente" style="display:none">
+        <label>Cliente</label>
+        <select id="nc-cliente"></select>
       </div>
       <div class="form-group">
         <label>Banco</label>
@@ -212,7 +256,7 @@
         <input type="date" id="nc-emision">
       </div>
       <div class="form-group">
-        <label>Fecha vencimiento/pago</label>
+        <label>Fecha de pago del cheque</label>
         <input type="date" id="nc-vencimiento">
       </div>
     </div>
@@ -223,6 +267,40 @@
   </div>
 </div>
 
+
+<!-- MODAL AJUSTE DE SALDO -->
+<div class="modal-overlay" id="modal-ajuste-saldo">
+  <div class="modal" style="max-width:460px">
+    <h3>Ajustar saldo</h3>
+    <p id="as-titulo" style="font-size:13px;color:var(--muted);margin-bottom:14px"></p>
+    <input type="hidden" id="as-id">
+    <div class="form-row">
+      <div class="form-group"><label>Saldo según el banco</label><input type="number" id="as-saldo" step="0.01"></div>
+      <div class="form-group"><label>Al día</label><input type="date" id="as-fecha"></div>
+    </div>
+    <div class="form-group"><label>Saldo mínimo deseado (opcional)</label><input type="number" id="as-minimo" step="1000" placeholder="Avisa cuando la proyección baja de este número"></div>
+    <p style="font-size:11.5px;color:var(--muted);margin-top:8px">Cargá el saldo que ves en home banking al cierre de ese día. Desde ahí se suman los movimientos que se importen después.</p>
+    <div class="modal-footer">
+      <button class="btn btn-ghost" onclick="cerrarModal('modal-ajuste-saldo')">Cancelar</button>
+      <button class="btn btn-primary" onclick="guardarAjusteSaldo()">Guardar</button>
+    </div>
+  </div>
+</div>
+
+<!-- MODAL DEPOSITAR / ENDOSAR CHEQUE -->
+<div class="modal-overlay" id="modal-destino-cheque">
+  <div class="modal" style="max-width:460px">
+    <h3 id="dc-titulo">Cheque</h3>
+    <input type="hidden" id="dc-id"><input type="hidden" id="dc-destino">
+    <div class="form-group" id="dc-dep"><label>Cuenta donde se deposita</label><select id="dc-cuenta"></select></div>
+    <div class="form-group" id="dc-end"><label>Endosado a (proveedor)</label><input type="text" id="dc-a" placeholder="Nombre del proveedor"></div>
+    <div class="form-group"><label>Fecha</label><input type="date" id="dc-fecha"></div>
+    <div class="modal-footer">
+      <button class="btn btn-ghost" onclick="cerrarModal('modal-destino-cheque')">Cancelar</button>
+      <button class="btn btn-primary" onclick="confirmarDestinoCheque()">Confirmar</button>
+    </div>
+  </div>
+</div>
 
 <!-- MODAL ORDEN DE PAGO -->
 <div class="modal-overlay" id="modal-orden">
@@ -324,9 +402,314 @@ const CUENTA_NOMBRES={
   '94583986':'Galicia 94583986',
 };
 
-let tabActual='movimientos';
+let tabActual='cuentas';
 let previewData=[];
 let tipoImport='';
+
+
+// ══════════════════════════════════════════════════════════════
+// FINANZAS — ETAPA 1: saldos reales por cuenta y cheques ordenados
+// ══════════════════════════════════════════════════════════════
+const escC=s=>String(s??'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+const diasC=f=>f?Math.floor((new Date(hoy()+'T12:00:00')-new Date(f+'T12:00:00'))/86400000):null;
+const ESTADO_CHQ={pendiente:'Pendiente',debitado:'Debitado',depositado:'Depositado',endosado:'Endosado',anulado:'Anulado',rechazado:'Rechazado'};
+let _saldos=[], _chqVista='calendario';
+
+async function getSaldos(){
+  const {data,error}=await db.from('v_saldos_cuentas').select('*').order('empresa').order('numero');
+  if(error) throw error; _saldos=data||[]; return _saldos;
+}
+async function saldoFCI(emp){
+  const r=await CajaAPI.getResumenCaja(emp||null);
+  return (r.fci||[]).filter(x=>!emp||x.empresa_id===emp).reduce((s,x)=>s+(x.tipo==='deposito'?Number(x.monto||0):-Number(x.monto||0)),0);
+}
+
+// ── CUENTAS ───────────────────────────────────────────────────
+async function cargarCuentas(){
+  document.getElementById('kpis').innerHTML='';
+  document.getElementById('contenido').innerHTML='<div class="spinner-wrap"><div class="spinner"></div>Cargando...</div>';
+  const emp=document.getElementById('sel-empresa').value;
+  const [saldos,fci,chq]=await Promise.all([getSaldos(),saldoFCI(emp),EgresosAPI.getCheques({estado:'pendiente'})]);
+  const ss=saldos.filter(s=>!emp||s.empresa_id===emp);
+  const h=hoy(); const en7=new Date(h+'T12:00:00'); en7.setDate(en7.getDate()+7); const en7s=en7.toISOString().slice(0,10);
+  const chqEmp=chq.filter(c=>!emp||c.empresa_id===emp);
+  const debitar7=chqEmp.filter(c=>c.tipo==='emitido'&&c.fecha_vencimiento&&c.fecha_vencimiento<=en7s);
+  const cartera=chqEmp.filter(c=>c.tipo!=='emitido');
+  const totBancos=ss.reduce((s,c)=>s+Number(c.saldo_actual||0),0);
+  const sum=a=>a.reduce((s,c)=>s+Number(c.monto||0),0);
+  const sinSaldo=ss.filter(c=>!c.saldo_origen);
+  document.getElementById('kpis').innerHTML=`
+    <div class="kpi-card blue"><div class="kpi-label">Saldo en bancos</div><div class="kpi-value">${fmt(totBancos)}</div></div>
+    <div class="kpi-card teal"><div class="kpi-label">FCI invertido</div><div class="kpi-value">${fmt(fci)}</div></div>
+    <div class="kpi-card orange" style="cursor:pointer" onclick="irACheques()"><div class="kpi-label">Cheques a debitar (7 días)</div><div class="kpi-value">${fmt(sum(debitar7))}</div><div style="font-size:11px;color:var(--muted);margin-top:4px">${debitar7.length} cheques</div></div>
+    <div class="kpi-card ${totBancos+fci-sum(debitar7)>=0?'green':'red'}"><div class="kpi-label">Disponible después de cheques</div><div class="kpi-value">${fmt(totBancos+fci-sum(debitar7))}</div><div style="font-size:11px;color:var(--muted);margin-top:4px">bancos + FCI − cheques 7 días${cartera.length?` · cartera ${fmt(sum(cartera))}`:''}</div></div>`;
+  document.getElementById('contenido').innerHTML=`
+    ${sinSaldo.length?`<div class="aviso">⚠ ${sinSaldo.length===ss.length?'Las cuentas todavía no tienen':'Hay cuentas sin'} saldo real cargado: el saldo de abajo es solo la suma de movimientos importados. Importá un extracto reciente (toma el saldo solo) o tocá <strong>Ajustar saldo</strong> y cargá el saldo de home banking.</div>`:''}
+    <div class="cuentas-grid">${ss.map(c=>{
+      const atras=diasC(c.ultimo_movimiento);
+      const chqC=debitar7.filter(x=>x.empresa_id===c.empresa_id);
+      return `<div class="cuenta-card">
+        <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:8px">
+          <div><div class="cc-nombre">${escC(c.alias||c.numero)}</div><div class="cc-sub">${escC(c.empresa)} · ${escC(c.banco||'')} ${escC(c.numero)}</div></div>
+          <button class="btn btn-ghost btn-sm" onclick="abrirAjusteSaldo('${c.id}')">Ajustar saldo</button>
+        </div>
+        <div class="cc-saldo" style="color:${Number(c.saldo_actual)<Number(c.saldo_minimo||0)?'var(--red)':'var(--text)'}">${fmt(c.saldo_actual)}</div>
+        <div class="cc-sub">${c.saldo_origen?`Saldo ${c.saldo_origen==='extracto'?'del extracto':'cargado a mano'} al ${fmtF(c.fecha_saldo_inicial)}: ${fmt(c.saldo_inicial)}${Number(c.movimientos_posteriores)?` · movimientos posteriores ${fmt(c.movimientos_posteriores)}`:''}`:'<span style="color:var(--orange)">Sin saldo real cargado</span>'}</div>
+        <div class="cc-sub" style="margin-top:6px;${atras!==null&&atras>7?'color:var(--orange)':''}">Último movimiento importado: ${c.ultimo_movimiento?fmtF(c.ultimo_movimiento)+(atras>7?` (hace ${atras} días: importá el extracto)`:''):'ninguno'}</div>
+        ${Number(c.saldo_minimo)?`<div class="cc-sub">Saldo mínimo: ${fmt(c.saldo_minimo)}</div>`:''}
+        ${chqC.length?`<div class="cc-sub" style="margin-top:6px">Cheques de ${escC(c.empresa)} a debitar en 7 días: <strong>${fmt(sum(chqC))}</strong></div>`:''}
+      </div>`;}).join('')}</div>`;
+}
+function irACheques(){ _chqVista='calendario'; cambiarTab('cheques',document.querySelector('.tabs .tab[data-t="cheques"]')); }
+
+function abrirAjusteSaldo(id){
+  const c=_saldos.find(x=>x.id===id); if(!c) return;
+  document.getElementById('as-id').value=id;
+  document.getElementById('as-titulo').textContent=(c.alias||c.numero)+' · '+c.empresa;
+  document.getElementById('as-saldo').value=Math.round(Number(c.saldo_actual||0)*100)/100;
+  document.getElementById('as-fecha').value=hoy();
+  document.getElementById('as-minimo').value=c.saldo_minimo||'';
+  document.getElementById('modal-ajuste-saldo').classList.add('show');
+}
+async function guardarAjusteSaldo(){
+  const id=document.getElementById('as-id').value;
+  const saldo=parseFloat(document.getElementById('as-saldo').value);
+  const fecha=document.getElementById('as-fecha').value;
+  if(isNaN(saldo)||!fecha){toast('Cargá saldo y fecha.','warn');return;}
+  const {error}=await db.from('cuentas_bancarias').update({saldo_inicial:saldo,fecha_saldo_inicial:fecha,saldo_origen:'manual',saldo_minimo:parseFloat(document.getElementById('as-minimo').value)||0}).eq('id',id);
+  if(error){toast('Error: '+error.message,'error');return;}
+  await registrarAuditoria('caja','ajustar_saldo','cuentas_bancarias',id,`Saldo ${saldo} al ${fecha}`);
+  cerrarModal('modal-ajuste-saldo'); toast('Saldo actualizado.','success'); cargarCuentas();
+}
+
+// ── CHEQUES ───────────────────────────────────────────────────
+async function cargarCheques(){
+  document.getElementById('kpis').innerHTML='';
+  document.getElementById('contenido').innerHTML='<div class="spinner-wrap"><div class="spinner"></div>Cargando...</div>';
+  const emp=document.getElementById('sel-empresa').value;
+  let rows=await EgresosAPI.getCheques({});
+  const h=hoy();
+  // Un cheque emitido cuya fecha ya pasó se considera debitado (antes quedaba como "vencido")
+  const aDebitar=rows.filter(r=>r.tipo==='emitido'&&r.estado==='pendiente'&&r.fecha_vencimiento&&r.fecha_vencimiento<h);
+  for(const r of aDebitar){ await db.from('cheques').update({estado:'debitado',fecha_debito:r.fecha_vencimiento}).eq('id',r.id); r.estado='debitado'; r.fecha_debito=r.fecha_vencimiento; }
+  if(emp) rows=rows.filter(r=>r.empresa_id===emp);
+  window._chqRows=rows;
+  const pendE=rows.filter(r=>r.tipo==='emitido'&&r.estado==='pendiente');
+  const cart=rows.filter(r=>r.tipo!=='emitido'&&r.estado==='pendiente');
+  const sum=a=>a.reduce((s,r)=>s+Number(r.monto||0),0);
+  const fin=d=>{const x=new Date(h+'T12:00:00');x.setDate(x.getDate()+d);return x.toISOString().slice(0,10);};
+  document.getElementById('kpis').innerHTML=`
+    <div class="kpi-card orange"><div class="kpi-label">Emitidos a debitar</div><div class="kpi-value">${fmt(sum(pendE))}</div><div style="font-size:11px;color:var(--muted);margin-top:4px">${pendE.length} cheques</div></div>
+    <div class="kpi-card red"><div class="kpi-label">Debitan esta semana</div><div class="kpi-value">${fmt(sum(pendE.filter(r=>r.fecha_vencimiento<=fin(7))))}</div></div>
+    <div class="kpi-card green"><div class="kpi-label">En cartera (de clientes)</div><div class="kpi-value">${fmt(sum(cart))}</div><div style="font-size:11px;color:var(--muted);margin-top:4px">${cart.length} cheques</div></div>
+    <div class="kpi-card blue"><div class="kpi-label">Último cheque a debitar</div><div class="kpi-value" style="font-size:16px">${pendE.length?fmtF(pendE.map(r=>r.fecha_vencimiento).sort().slice(-1)[0]):'—'}</div></div>`;
+  document.getElementById('contenido').innerHTML=`
+    <div style="display:flex;gap:8px;margin-bottom:12px;flex-wrap:wrap;align-items:center">
+      <div class="seg"><button class="${_chqVista==='calendario'?'on':''}" onclick="_chqVista='calendario';cargarCheques()">Calendario</button><button class="${_chqVista==='lista'?'on':''}" onclick="_chqVista='lista';cargarCheques()">Listado</button></div>
+      <button class="btn btn-ghost btn-sm" onclick="abrirNuevoCheque('recibido')">+ Cheque recibido de cliente</button>
+      <button class="btn btn-ghost btn-sm" onclick="abrirNuevoCheque('emitido')">+ Cheque emitido</button>
+    </div>
+    <div id="chq-cuerpo"></div>`;
+  if(_chqVista==='calendario') await renderCalendarioCheques(pendE,cart); else renderListaCheques(rows);
+}
+
+// Calendario por semana: cuánto se debita, cuánto entra de cartera y cómo queda el saldo
+async function renderCalendarioCheques(pendE,cart){
+  const emp=document.getElementById('sel-empresa').value;
+  const saldos=(_saldos.length?_saldos:await getSaldos()).filter(s=>!emp||s.empresa_id===emp);
+  let saldo=saldos.reduce((s,c)=>s+Number(c.saldo_actual||0),0);
+  const minimo=saldos.reduce((s,c)=>s+Number(c.saldo_minimo||0),0);
+  const lunes=d=>{const x=new Date(d+'T12:00:00');const w=(x.getDay()+6)%7;x.setDate(x.getDate()-w);return x.toISOString().slice(0,10);};
+  const sem={};
+  pendE.forEach(r=>{const k=lunes(r.fecha_vencimiento);(sem[k]=sem[k]||{e:[],c:[]}).e.push(r);});
+  cart.forEach(r=>{if(!r.fecha_vencimiento)return;const k=lunes(r.fecha_vencimiento<hoy()?hoy():r.fecha_vencimiento);(sem[k]=sem[k]||{e:[],c:[]}).c.push(r);});
+  const ks=Object.keys(sem).sort();
+  const sum=a=>a.reduce((s,r)=>s+Number(r.monto||0),0);
+  const maxV=Math.max(1,...ks.map(k=>Math.max(sum(sem[k].e),sum(sem[k].c))));
+  const sinSaldo=saldos.some(s=>!s.saldo_origen);
+  document.getElementById('chq-cuerpo').innerHTML=`
+    <div class="panel">
+      <div style="padding:12px 18px;border-bottom:1px solid var(--border);font-size:12px;color:var(--muted)">
+        Saldo de partida: <strong style="color:var(--text)">${fmt(saldo)}</strong>${minimo?` · mínimo ${fmt(minimo)}`:''} · El saldo de cada semana solo tiene en cuenta cheques (la proyección completa va en el Dashboard).
+        ${sinSaldo?'<br><span style="color:var(--orange)">⚠ Hay cuentas sin saldo real: cargalo en la pestaña Cuentas para que este cálculo sirva.</span>':''}
+      </div>
+      ${ks.length?ks.map(k=>{
+        const s=sem[k]; const de=sum(s.e), cr=sum(s.c); saldo=saldo-de+cr;
+        const fin=new Date(k+'T12:00:00'); fin.setDate(fin.getDate()+6);
+        const rojo=saldo<minimo;
+        return `<details class="sem-row ${rojo?'rojo':''}">
+          <summary>
+            <div class="sem-fecha">${fmtF(k)} – ${fmtF(fin.toISOString().slice(0,10))}</div>
+            <div class="sem-barras">
+              <div class="sb"><span style="width:${de/maxV*100}%;background:var(--orange)"></span><em>− ${fmt(de)} (${s.e.length})</em></div>
+              ${cr?`<div class="sb"><span style="width:${cr/maxV*100}%;background:var(--green)"></span><em>+ ${fmt(cr)} (${s.c.length})</em></div>`:''}
+            </div>
+            <div class="sem-saldo" style="color:${rojo?'var(--red)':'var(--text)'}">${fmt(saldo)}${rojo?' ⚠':''}</div>
+          </summary>
+          <table class="mini"><tbody>${[...s.e.map(r=>({...r,_s:-1})),...s.c.map(r=>({...r,_s:1}))].sort((a,b)=>String(a.fecha_vencimiento).localeCompare(String(b.fecha_vencimiento))).map(r=>`
+            <tr><td class="mono" style="font-size:12px">${fmtF(r.fecha_vencimiento)}</td><td class="mono" style="font-size:12px">${escC(r.numero)}</td>
+            <td style="font-size:12px">${r._s<0?'a ':'de '}${escC(r.titular||'')}</td><td style="font-size:11px;color:var(--muted)">${escC(r.empresas?.nombre||'')}</td>
+            <td class="mono" style="text-align:right;color:${r._s<0?'var(--orange)':'var(--green)'}">${r._s<0?'−':'+'} ${fmt(r.monto)}</td>
+            <td style="text-align:right;white-space:nowrap">${accionesCheque(r)}</td></tr>`).join('')}</tbody></table>
+        </details>`;}).join(''):'<div style="padding:30px;text-align:center;color:var(--muted)">No hay cheques pendientes.</div>'}
+    </div>`;
+}
+
+function accionesCheque(r){
+  if(r.estado!=='pendiente') return '';
+  if(r.tipo==='emitido') return `<button class="btn btn-sm btn-ghost" onclick="cambiarEstadoCheque('${r.id}','debitado')" title="Ya se debitó">Debitado</button> <button class="btn btn-sm btn-ghost" onclick="cambiarEstadoCheque('${r.id}','anulado')">Anular</button>`;
+  return `<button class="btn btn-sm btn-success" onclick="abrirDestinoCheque('${r.id}','depositado')">Depositar</button> <button class="btn btn-sm btn-ghost" onclick="abrirDestinoCheque('${r.id}','endosado')">Endosar</button> <button class="btn btn-sm btn-ghost" onclick="cambiarEstadoCheque('${r.id}','rechazado')">Rechazado</button>`;
+}
+
+function renderListaCheques(rows){
+  const est=document.getElementById('sel-estado-cheque').value;
+  let rs=est?rows.filter(r=>r.estado===est):rows.filter(r=>r.estado==='pendiente');
+  const q=(document.getElementById('chq-buscar')?.value||'').toLowerCase();
+  if(q) rs=rs.filter(r=>[r.numero,r.titular,r.endosado_a].some(x=>String(x||'').toLowerCase().includes(q))||String(r.monto).startsWith(q));
+  const sortCol=window._chequeSortCol||'fecha_vencimiento', sortDir=window._chequeSortDir||'asc';
+  rs=[...rs].sort((a,b)=>{const va=sortCol==='monto'?Number(a.monto||0):(a[sortCol]||''),vb=sortCol==='monto'?Number(b.monto||0):(b[sortCol]||'');return (va>vb?1:va<vb?-1:0)*(sortDir==='asc'?1:-1);});
+  const th=(c,l)=>`<th style="cursor:pointer;user-select:none;white-space:nowrap" onclick="sortCheques('${c}')">${l} ${sortCol===c?(sortDir==='asc'?'↑':'↓'):'↕'}</th>`;
+  document.getElementById('chq-cuerpo').innerHTML=`
+    <div class="panel">
+      <div class="panel-header" style="gap:10px;flex-wrap:wrap"><h3>${rs.length} cheques ${est?'('+(ESTADO_CHQ[est]||est)+')':'pendientes'}</h3>
+        <input type="text" id="chq-buscar" placeholder="N°, titular o monto…" value="${escC(q)}" oninput="clearTimeout(window._tCh);window._tCh=setTimeout(()=>renderListaCheques(window._chqRows),250)" style="min-width:200px">
+        <button class="btn btn-ghost btn-sm" onclick="exportarChequesExcel()">Exportar Excel</button></div>
+      <div style="overflow-x:auto"><table>
+        <thead><tr><th>Empresa</th><th>Tipo</th><th>N°</th><th>Titular / destino</th>${th('monto','Monto')}${th('fecha_emision','Emisión')}${th('fecha_vencimiento','Fecha de pago')}<th>Estado</th><th></th></tr></thead>
+        <tbody>${rs.length?rs.map(r=>`<tr>
+          <td style="font-size:12px">${escC(r.empresas?.nombre||'—')}</td>
+          <td><span class="chq-tipo ${r.tipo==='emitido'?'em':'re'}">${r.tipo==='emitido'?'Emitido':'De cliente'}</span></td>
+          <td class="mono">${escC(r.numero)}</td>
+          <td style="font-size:12px">${escC(r.titular||'—')}${r.endosado_a?`<div style="font-size:11px;color:var(--muted)">endosado a ${escC(r.endosado_a)}</div>`:''}</td>
+          <td class="mono" style="font-weight:500">${fmt(r.monto)}</td>
+          <td class="mono" style="font-size:12px;color:var(--muted)">${r.fecha_emision?fmtF(r.fecha_emision):'—'}</td>
+          <td class="mono">${fmtF(r.fecha_vencimiento)}</td>
+          <td><span class="cheque-estado ${r.estado}">${ESTADO_CHQ[r.estado]||r.estado}</span></td>
+          <td style="white-space:nowrap">${accionesCheque(r)} <button class="btn btn-sm btn-danger" onclick="borrarCheque('${r.id}')" title="Borrar">×</button></td>
+        </tr>`).join(''):'<tr><td colspan="9" style="text-align:center;padding:32px;color:var(--muted)">Sin cheques</td></tr>'}</tbody>
+      </table></div>
+    </div>`;
+}
+function sortCheques(col){
+  if(window._chequeSortCol===col) window._chequeSortDir=window._chequeSortDir==='asc'?'desc':'asc';
+  else { window._chequeSortCol=col; window._chequeSortDir='asc'; }
+  renderListaCheques(window._chqRows||[]);
+}
+function exportarChequesExcel(){
+  const rows=(window._chqRows||[]);
+  const data=rows.map(r=>({'Empresa':r.empresas?.nombre||'','Tipo':r.tipo,'N°':r.numero,'Banco':r.banco||'','Titular':r.titular||'','Monto':Number(r.monto||0),'Emisión':r.fecha_emision||'','Fecha de pago':r.fecha_vencimiento||'','Estado':ESTADO_CHQ[r.estado]||r.estado,'Debitado':r.fecha_debito||'','Endosado a':r.endosado_a||''}));
+  const ws=XLSX.utils.json_to_sheet(data); const wb=XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb,ws,'Cheques'); XLSX.writeFile(wb,'Cheques_'+hoy()+'.xlsx');
+}
+
+async function cambiarEstadoCheque(id,estado){
+  const upd={estado}; if(estado==='debitado') upd.fecha_debito=hoy();
+  if(estado==='rechazado'&&!(await confirmar('¿Marcar el cheque como rechazado?'))) return;
+  const {error}=await db.from('cheques').update(upd).eq('id',id);
+  if(error){toast('Error: '+error.message,'error');return;}
+  await registrarAuditoria('caja','cheque_'+estado,'cheques',id,null);
+  toast('Cheque: '+(ESTADO_CHQ[estado]||estado),'success',1500); cargarCheques();
+}
+
+// Cheque de cliente: depositar en una cuenta o endosar a un proveedor
+function abrirDestinoCheque(id,destino){
+  const r=(window._chqRows||[]).find(x=>x.id===id); if(!r) return;
+  document.getElementById('dc-id').value=id; document.getElementById('dc-destino').value=destino;
+  document.getElementById('dc-titulo').textContent=(destino==='depositado'?'Depositar':'Endosar')+` cheque ${r.numero} · ${fmt(r.monto)}`;
+  document.getElementById('dc-dep').style.display=destino==='depositado'?'':'none';
+  document.getElementById('dc-end').style.display=destino==='endosado'?'':'none';
+  document.getElementById('dc-cuenta').innerHTML=(_saldos.length?_saldos:[]).filter(s=>s.empresa_id===r.empresa_id).map(s=>`<option value="${s.numero}">${escC(s.alias||s.numero)}</option>`).join('');
+  document.getElementById('dc-fecha').value=hoy(); document.getElementById('dc-a').value='';
+  document.getElementById('modal-destino-cheque').classList.add('show');
+  if(!_saldos.length) getSaldos().then(()=>{document.getElementById('dc-cuenta').innerHTML=_saldos.filter(s=>s.empresa_id===r.empresa_id).map(s=>`<option value="${s.numero}">${escC(s.alias||s.numero)}</option>`).join('');});
+}
+async function confirmarDestinoCheque(){
+  const id=document.getElementById('dc-id').value, destino=document.getElementById('dc-destino').value;
+  const upd={estado:destino,destino,fecha_debito:document.getElementById('dc-fecha').value||hoy()};
+  if(destino==='depositado') upd.cuenta_numero=document.getElementById('dc-cuenta').value||null;
+  else { upd.endosado_a=document.getElementById('dc-a').value.trim(); if(!upd.endosado_a){toast('¿A quién se endosó?','warn');return;} }
+  const {error}=await db.from('cheques').update(upd).eq('id',id);
+  if(error){toast('Error: '+error.message,'error');return;}
+  await registrarAuditoria('caja','cheque_'+destino,'cheques',id,upd.endosado_a||upd.cuenta_numero||'');
+  cerrarModal('modal-destino-cheque'); toast('Listo.','success'); cargarCheques();
+}
+
+// Nuevo cheque (recibido de cliente o emitido)
+async function abrirNuevoCheque(tipo){
+  const t=tipo||'emitido';
+  document.getElementById('nc-tipo').value=t;
+  ['nc-numero','nc-banco','nc-titular','nc-monto','nc-vencimiento'].forEach(i=>document.getElementById(i).value='');
+  document.getElementById('nc-emision').value=hoy();
+  toggleTipoCheque();
+  document.getElementById('modal-cheque').classList.add('show');
+}
+async function toggleTipoCheque(){
+  const rec=document.getElementById('nc-tipo').value==='recibido';
+  document.getElementById('nc-grupo-cliente').style.display=rec?'':'none';
+  if(rec){
+    const emp=document.getElementById('nc-empresa').value;
+    const cl=await ClientesAPI.getClientesSelect(emp);
+    document.getElementById('nc-cliente').innerHTML='<option value="">— Elegir cliente —</option>'+(cl||[]).map(c=>`<option value="${c.id}">${escC(c.nombre)}</option>`).join('');
+  }
+}
+async function guardarCheque(){
+  const numero=document.getElementById('nc-numero').value.trim();
+  const monto=parseFloat(document.getElementById('nc-monto').value)||0;
+  const tipo=document.getElementById('nc-tipo').value;
+  if(!numero||!monto){toast('Completá número y monto.','warn');return;}
+  if(!document.getElementById('nc-vencimiento').value){toast('Cargá la fecha de pago del cheque.','warn');return;}
+  const cliSel=document.getElementById('nc-cliente');
+  const payload={
+    empresa_id:document.getElementById('nc-empresa').value, tipo, numero,
+    banco:document.getElementById('nc-banco').value||null,
+    titular:document.getElementById('nc-titular').value||(tipo==='recibido'?cliSel.selectedOptions[0]?.textContent:null)||null,
+    monto, estado:'pendiente',
+    fecha_emision:document.getElementById('nc-emision').value||null,
+    fecha_vencimiento:document.getElementById('nc-vencimiento').value||null,
+  };
+  if(tipo==='recibido'&&cliSel.value) payload.cliente_id=cliSel.value;
+  const {error}=await db.from('cheques').insert(payload);
+  if(error){toast('Error: '+error.message,'error');return;}
+  cerrarModal('modal-cheque'); toast('Cheque cargado.','success');
+  if(tabActual==='cheques') cargarCheques(); else if(tabActual==='cuentas') cargarCuentas();
+}
+
+// ── Extracto: tomar el saldo final del banco ──────────────────
+let _saldoExtracto=null;
+function detectarSaldoExtracto(json,headerRow,cuenta){
+  _saldoExtracto=null;
+  const hdr=(json[headerRow]||[]).map(x=>String(x||'').toLowerCase());
+  const col=hdr.findIndex(x=>x.includes('saldo'));
+  if(col<0) return;
+  let mejor=null;
+  json.slice(headerRow+1).forEach(r=>{
+    if(!r||!r[0]) return; const d=new Date(r[0]); if(isNaN(d)) return;
+    const f=d.toISOString().slice(0,10);
+    const v=typeof r[col]==='number'?r[col]:parseFloat(String(r[col]||'').replace(/\./g,'').replace(',','.'));
+    if(isNaN(v)) return;
+    if(!mejor||f>mejor.fecha) mejor={fecha:f,saldo:v}; // en igualdad de fecha queda la primera fila (el banco lista lo más nuevo arriba)
+  });
+  if(mejor) _saldoExtracto={cuenta,...mejor};
+}
+async function aplicarSaldoExtracto(){
+  if(!_saldoExtracto) return false;
+  const {data:c}=await db.from('cuentas_bancarias').select('id,fecha_saldo_inicial,saldo_origen').eq('numero',_saldoExtracto.cuenta).single();
+  if(!c) return false;
+  if(c.saldo_origen&&c.fecha_saldo_inicial&&c.fecha_saldo_inicial>_saldoExtracto.fecha) return false;
+  const {error}=await db.from('cuentas_bancarias').update({saldo_inicial:_saldoExtracto.saldo,fecha_saldo_inicial:_saldoExtracto.fecha,saldo_origen:'extracto'}).eq('id',c.id);
+  return !error;
+}
+
+// En vivo
+function suscribirTiempoRealCaja(){
+  try{
+    const ch=db.channel('caja-live');
+    ['cheques','caja_movimientos','cuentas_bancarias'].forEach(t=>ch.on('postgres_changes',{event:'*',schema:'public',table:t},()=>{
+      clearTimeout(window._rtC);
+      window._rtC=setTimeout(()=>{ if(document.querySelector('.modal-overlay.show')||document.activeElement?.tagName==='INPUT'||tabActual==='importar') return; _saldos=[]; cargarTodo(); },1200);
+    }));
+    ch.subscribe(st=>{const el=document.getElementById('live');if(el) el.style.display=(st==='SUBSCRIBED')?'':'none';});
+  }catch(e){console.warn(e);}
+}
 
 async function init(){
   const usuario = await ERP.initLayout('caja');
@@ -335,8 +718,10 @@ async function init(){
   document.getElementById('nf-fecha').value=hoy();
   document.getElementById('nm-fecha').value=hoy();
   document.getElementById('nc-emision').value=hoy();
+  const selE=document.getElementById('sel-estado-cheque'); if(selE) selE.style.display='none';
   cargarTodo();
   actualizarBadgeOrdenes();
+  suscribirTiempoRealCaja();
 }
 
 function cambiarTab(tab,btn){
@@ -345,9 +730,11 @@ function cambiarTab(tab,btn){
   if(btn) btn.classList.add('active');
   const selEstado=document.getElementById('sel-estado-cheque');
   if(selEstado) selEstado.style.display=tab==='cheques'?'':'none';
-  if(tab==='movimientos') cargarMovimientos();
+  if(tab==='cuentas') cargarCuentas();
+  else if(tab==='movimientos') cargarMovimientos();
   else if(tab==='cheques') cargarCheques();
   else if(tab==='flujo') cargarFlujo();
+  else if(tab==='agenda') cargarAgenda();
   else if(tab==='ordenes') cargarOrdenes();
   else if(tab==='historial-op') cargarHistorialOP();
   else if(tab==='fci') cargarFCI();
@@ -355,9 +742,11 @@ function cambiarTab(tab,btn){
 }
 
 async function cargarTodo(){
-  if(tabActual==='movimientos') await Promise.all([cargarKpis(),cargarMovimientos()]);
+  if(tabActual==='cuentas') await cargarCuentas();
+  else if(tabActual==='movimientos') await Promise.all([cargarKpis(),cargarMovimientos()]);
   else if(tabActual==='cheques') cargarCheques();
   else if(tabActual==='flujo') cargarFlujo();
+  else if(tabActual==='agenda') cargarAgenda();
   else if(tabActual==='ordenes') cargarOrdenes();
   else if(tabActual==='fci') cargarFCI();
 }
@@ -383,14 +772,15 @@ async function cargarKpis(){
   let fciRows=(movResumen.fci||[]);
   if(emp) fciRows=fciRows.filter(r=>r.empresa_id===emp);
   const fciSaldo=fciRows.reduce((s,r)=>s+(r.tipo==='deposito'?Number(r.monto||0):-Number(r.monto||0)),0);
-  const totalDisponible=neto+fciSaldo;
+  let saldoBancos=0; try{ saldoBancos=(await getSaldos()).filter(c=>(!emp||c.empresa_id===emp)&&(!cuenta||c.numero===cuenta)).reduce((s,c)=>s+Number(c.saldo_actual||0),0); }catch(e){}
+  const totalDisponible=saldoBancos+fciSaldo;
 
   document.getElementById('kpis').innerHTML=`
     <div class="kpi-card green"><div class="kpi-label">Ingresos del mes</div><div class="kpi-value" style="color:var(--green)">${fmt(ingresos)}</div></div>
     <div class="kpi-card red"><div class="kpi-label">Egresos del mes</div><div class="kpi-value" style="color:var(--red)">${fmt(egresos)}</div></div>
     <div class="kpi-card ${neto>=0?'blue':'red'}"><div class="kpi-label">Resultado operativo</div><div class="kpi-value" style="color:${neto>=0?'var(--green)':'var(--red)'}">${fmt(neto)}</div></div>
     <div class="kpi-card teal"><div class="kpi-label">FCI (saldo invertido)</div><div class="kpi-value" style="color:#14b8a6">${fmt(fciSaldo)}</div></div>
-    <div class="kpi-card blue"><div class="kpi-label">Total disponible (op. + FCI)</div><div class="kpi-value" style="color:${totalDisponible>=0?'var(--green)':'var(--red)'}">${fmt(totalDisponible)}</div></div>`;
+    <div class="kpi-card blue"><div class="kpi-label">Saldo hoy (bancos + FCI)</div><div class="kpi-value" style="color:${totalDisponible>=0?'var(--green)':'var(--red)'}">${fmt(totalDisponible)}</div></div>`;
 }
 
 async function cargarMovimientos(){
@@ -429,81 +819,6 @@ async function cargarMovimientos(){
     </div>`;
 }
 
-async function cargarCheques(){
-  document.getElementById('kpis').innerHTML='';
-  document.getElementById('contenido').innerHTML='<div class="spinner-wrap"><div class="spinner"></div>Cargando...</div>';
-  const emp=document.getElementById('sel-empresa').value;
-  const estadoCheque=document.getElementById('sel-estado-cheque')?.value||'';
-  let chqData=await EgresosAPI.getCheques({});
-  if(emp) chqData=chqData.filter(r=>r.empresa_id===emp);
-  if(estadoCheque) chqData=chqData.filter(r=>r.estado===estadoCheque);
-  const data=chqData;
-  const rows=data||[];
-  const hoyStr=hoy();
-
-  // Auto-vencer cheques pendientes con fecha de cobro vencida
-  const aVencer=rows.filter(r=>r.estado==='pendiente'&&r.fecha_vencimiento&&r.fecha_vencimiento<hoyStr);
-  if(aVencer.length){
-    // Actualizar uno por uno para evitar el bug de .in() con arrays
-    await Promise.all(aVencer.map(r=>EgresosAPI.actualizarEstadoCheque(r.id,'vencido')));
-    aVencer.forEach(r=>r.estado='vencido');
-  }
-
-  const pendientes=rows.filter(r=>r.estado==='pendiente');
-  const pagados=rows.filter(r=>['depositado','cobrado','acreditado'].includes(r.estado));
-  const vencidos=rows.filter(r=>r.estado==='vencido');
-
-  document.getElementById('kpis').innerHTML=`
-    <div class="kpi-card orange"><div class="kpi-label">Pendientes</div><div class="kpi-value">${pendientes.length} — ${fmt(pendientes.reduce((s,r)=>s+Number(r.monto||0),0))}</div></div>
-    <div class="kpi-card green"><div class="kpi-label">Cobrados / Depositados</div><div class="kpi-value">${pagados.length}</div></div>
-    <div class="kpi-card red"><div class="kpi-label">Vencidos</div><div class="kpi-value">${vencidos.length}</div></div>
-    <div class="kpi-card blue"><div class="kpi-label">Total cheques</div><div class="kpi-value">${rows.length}</div></div>`;
-
-  const sortDir=window._chequeSortDir||'asc';
-  const sortCol=window._chequeSortCol||'fecha_vencimiento';
-  const sorted=[...rows].sort((a,b)=>{
-    let va=sortCol==='monto'?Number(a.monto||0):(a[sortCol]||'');
-    let vb=sortCol==='monto'?Number(b.monto||0):(b[sortCol]||'');
-    return sortDir==='asc'?(va>vb?1:-1):(va<vb?1:-1);
-  });
-
-  const thSort=(col,label)=>`<th style="cursor:pointer;user-select:none;white-space:nowrap" onclick="sortCheques('${col}')">${label} ${sortCol===col?(sortDir==='asc'?'↑':'↓'):'↕'}</th>`;
-
-  document.getElementById('contenido').innerHTML=`
-    <div class="panel">
-      <div class="panel-header"><h3>${rows.length} cheques</h3></div>
-      <div style="overflow-x:auto"><table>
-        <thead><tr>
-          <th>Empresa</th><th>Tipo</th><th>N° Cheque</th><th>Banco</th><th>Titular</th>
-          ${thSort('monto','Monto')}
-          ${thSort('fecha_emision','Emisión')}
-          ${thSort('fecha_vencimiento','Vencimiento')}
-          <th>Estado</th><th></th>
-        </tr></thead>
-        <tbody>${sorted.length?sorted.map(r=>`<tr>
-          <td style="font-size:12px">${r.empresas?.nombre||'—'}</td>
-          <td><span style="font-size:11px;padding:2px 8px;border-radius:4px;background:${r.tipo==='recibido'?'rgba(16,185,129,0.15)':'rgba(239,68,68,0.15)'};color:${r.tipo==='recibido'?'var(--green)':'var(--red)'}">${r.tipo}</span></td>
-          <td class="mono">${r.numero}</td>
-          <td style="font-size:12px">${CUENTA_NOMBRES[r.banco]||r.banco||'—'}</td>
-          <td style="font-size:12px">${r.titular||'—'}</td>
-          <td class="mono" style="font-weight:500">${fmt(r.monto)}</td>
-          <td class="mono" style="font-size:12px;color:var(--muted)">${r.fecha_emision?fmtF(r.fecha_emision):'—'}</td>
-          <td class="mono" style="color:${r.estado==='vencido'?'var(--red)':'var(--text)'}">${fmtF(r.fecha_vencimiento)}${r.estado==='vencido'?' ⚠':''}</td>
-          <td><span class="cheque-estado ${r.estado}">${r.estado}</span></td>
-          <td><div style="display:flex;gap:4px">
-            ${r.estado==='pendiente'?`<button class="btn btn-sm btn-success" onclick="actualizarCheque('${r.id}','${r.tipo==='recibido'?'cobrado':'depositado'}')">✓</button>`:''}
-            <button class="btn btn-sm btn-danger" onclick="borrarCheque('${r.id}')">×</button>
-          </div></td>
-        </tr>`).join(''):'<tr><td colspan="10" style="text-align:center;padding:32px;color:var(--muted)">Sin cheques</td></tr>'}</tbody>
-      </table></div>
-    </div>`;
-}
-
-function sortCheques(col){
-  window._chequeSortCol=col;
-  window._chequeSortDir=(window._chequeSortCol===col&&window._chequeSortDir==='desc')?'asc':'desc';
-  cargarCheques();
-}
 async function cargarFlujo(){
   document.getElementById('kpis').innerHTML='';
   document.getElementById('contenido').innerHTML='<div class="spinner-wrap"><div class="spinner"></div>Calculando...</div>';
@@ -520,21 +835,24 @@ async function cargarFlujo(){
   const chqRecib=(flujo.chqCartera||[]).filter(r=>!emp||r.empresa_id===emp);
   const chqEmit=(flujo.chqEmitidos||[]).filter(r=>!emp||r.empresa_id===emp);
 
-  const totalCobrar=(cobrar||[]).reduce((s,r)=>s+Number(r.monto_total||0),0)
+  const totalCobrar=(cobrar||[]).reduce((s,r)=>{const tot=Number(r.monto_total||0),ars=Number(r.monto_total_ars||r.monto_total||0),nc=Number(r.monto_nc_acumulado||0);return s+Math.max((tot?ars*(1-nc/tot):0)-Number(r.monto_cobrado||0),0);},0)
                   +(chqRecib||[]).reduce((s,r)=>s+Number(r.monto||0),0);
-  const totalPagar=(pagar||[]).reduce((s,r)=>s+Number(r.monto||0),0)
+  const totalPagar=(pagar||[]).reduce((s,r)=>s+Number(r.monto||0)-Number(r.monto_pagado||0),0)
                  +(chqEmit||[]).reduce((s,r)=>s+Number(r.monto||0),0);
   const neto=totalCobrar-totalPagar;
 
   // Armar lista unificada de cobros
   const listaCobros=[
-    ...(cobrar||[]).map(r=>({fecha:r.fecha_cobro_estimada,desc:r.clientes?.nombre||'—',monto:r.monto_total,tipo:'factura'})),
+    ...(cobrar||[]).map(r=>{const tot=Number(r.monto_total||0),ars=Number(r.monto_total_ars||r.monto_total||0),nc=Number(r.monto_nc_acumulado||0);
+       const saldo=Math.max((tot?ars*(1-nc/tot):0)-Number(r.monto_cobrado||0),0); const atr=r.fecha_cobro_estimada<hoyStr;
+       return {fecha:atr?hoyStr:r.fecha_cobro_estimada,desc:(r.clientes?.nombre||'—')+(atr?` (atrasada, venció ${fmtF(r.fecha_cobro_estimada)})`:''),monto:saldo,tipo:'factura'};}),
     ...(chqRecib||[]).map(r=>({fecha:r.fecha_vencimiento,desc:`Cheque ${r.numero||''} — ${r.titular||''}`,monto:r.monto,tipo:'cheque'})),
   ].sort((a,b)=>a.fecha>b.fecha?1:-1);
 
   // Armar lista unificada de pagos
   const listaPagos=[
-    ...(pagar||[]).map(r=>({fecha:r.fecha_egreso,desc:r.descripcion||'—',monto:r.monto,tipo:'egreso'})),
+    ...(pagar||[]).map(r=>{const f=r.fecha_vencimiento_pago||r.fecha_egreso; const atr=f<hoyStr;
+       return {fecha:atr?hoyStr:f,desc:(r.proveedores?.nombre||r.descripcion||'—')+(atr?` (atrasado, ${fmtF(f)})`:''),monto:Number(r.monto||0)-Number(r.monto_pagado||0),tipo:'egreso'};}),
     ...(chqEmit||[]).map(r=>({fecha:r.fecha_vencimiento,desc:`Cheque ${r.numero||''} a ${r.titular||''}`,monto:r.monto,tipo:'cheque'})),
   ].sort((a,b)=>a.fecha>b.fecha?1:-1);
 
@@ -681,6 +999,7 @@ async function procesarExtracto(json){
     if(json[i]&&json[i][0]&&String(json[i][0]).includes('Fecha')){headerRow=i;break;}
   }
   if(headerRow<0){toast('No encontré el encabezado. Verificá que sea el formato correcto del banco.', 'warn');return;}
+  detectarSaldoExtracto(json,headerRow,cuenta);
 
   const rows=json.slice(headerRow+1).filter(r=>r&&r[0]);
   const movimientos=rows.map(r=>{
@@ -749,10 +1068,10 @@ async function procesarCheques(json){
     const fechaPago=parseFechaExcel(r[4]);
     const fechaEmision=parseFechaExcel(r[5]);
     let estado='pendiente';
-    if(estadoRaw.includes('pagado')||estadoRaw.includes('acredit')||estadoRaw.includes('cobr')||estadoRaw.includes('deposit')) estado='depositado';
+    if(estadoRaw.includes('pagado')||estadoRaw.includes('acredit')||estadoRaw.includes('cobr')||estadoRaw.includes('deposit')) estado='debitado';
     if(estadoRaw.includes('rechaz')||estadoRaw.includes('repudi')) estado='rechazado';
     if(estadoRaw.includes('anulado')||estadoRaw.includes('anulad')) estado='anulado';
-    if(estadoRaw.includes('vencido')) estado='vencido';
+    if(estadoRaw.includes('vencido')) estado='debitado';
     if(!numero||!monto||isNaN(monto)||monto<=0) return null;
     return{
       numero,titular,monto,estado,
@@ -765,10 +1084,11 @@ async function procesarCheques(json){
 
   // Verificar duplicados
   const nums=cheques.map(c=>c.numero);
-  const exist=await EgresosAPI.getChequesExistentes(empresaId,nums);
-  const existSet=new Set((exist||[]).map(r=>r.numero));
-
-  previewData=cheques.map(c=>({...c,_dup:existSet.has(c.numero)}));
+  const {data:exist}=await db.from('cheques').select('id,numero,estado').eq('empresa_id',empresaId).in('numero',nums);
+  const existMap=Object.fromEntries((exist||[]).map(r=>[r.numero,r]));
+  previewData=cheques.map(c=>{const e=existMap[c.numero];
+    const cambia=e&&e.estado!==c.estado&&c.estado!=='pendiente'&&!(e.estado==='depositado'&&c.estado==='debitado');
+    return {...c,_dup:!!e,_upd:!!cambia,_id:e?.id};});
   tipoImport='cheques';
   mostrarPreview();
 }
@@ -782,7 +1102,9 @@ function mostrarPreview(){
       <span>📄 <strong>${previewData.length}</strong> registros en el archivo</span>
       <span style="color:var(--green)">✓ <strong>${nuevos.length}</strong> nuevos</span>
       <span style="color:var(--orange)">⚠ <strong>${dups.length}</strong> ya existen (se omiten)</span>
-      ${nuevos.length?`<button class="btn btn-success" onclick="confirmarImport()">Importar ${nuevos.length} registros</button>`:'<span style="color:var(--muted)">Nada nuevo para importar</span>'}
+      ${(tipoImport==='cheques'&&previewData.some(r=>r._upd))?`<span style="color:var(--blue)">↻ <strong>${previewData.filter(r=>r._upd).length}</strong> cambian de estado</span>`:''}
+      ${(nuevos.length||(tipoImport==='cheques'&&previewData.some(r=>r._upd)))?`<button class="btn btn-success" onclick="confirmarImport()">Importar${nuevos.length?' '+nuevos.length+' nuevos':''}${previewData.some(r=>r._upd)?' y actualizar estados':''}</button>`:'<span style="color:var(--muted)">Nada nuevo para importar</span>'}
+      ${(tipoImport==='extracto'&&_saldoExtracto)?`<span>🏦 Saldo del banco al ${fmtF(_saldoExtracto.fecha)}: <strong>${fmt(_saldoExtracto.saldo)}</strong></span>${!nuevos.length?'<button class="btn btn-primary btn-sm" onclick="aplicarSaldoExtracto().then(ok=>toast(ok?\'Saldo de la cuenta actualizado.\':\'Ya había un saldo más nuevo.\',ok?\'success\':\'info\'))">Actualizar el saldo de la cuenta</button>':''}`:''}
     </div>`;
 
   if(tipoImport==='extracto'){
@@ -815,23 +1137,31 @@ function mostrarPreview(){
 }
 
 async function confirmarImport(){
-  const nuevos=previewData.filter(r=>!r._dup).map(({_dup,...r})=>r);
-  if(!nuevos.length) return;
+  const nuevos=previewData.filter(r=>!r._dup).map(({_dup,_upd,_id,...r})=>r);
+  if(!nuevos.length&&!previewData.some(r=>r._upd)) return;
 
   const btn=document.querySelector('#preview-area .btn-success');
   if(btn){btn.disabled=true;btn.textContent='Importando...';}
 
   let error;
+  let actualizados=0;
   if(tipoImport==='extracto'){
-    try{ await CajaAPI.registrarMovimientos(nuevos); }catch(e){error=e;}
+    try{ if(nuevos.length) await CajaAPI.registrarMovimientos(nuevos); await aplicarSaldoExtracto(); }catch(e){error=e;}
   } else {
-    try{ await EgresosAPI.crearCheques(nuevos); }catch(e){error=e;}
+    try{
+      if(nuevos.length) await EgresosAPI.crearCheques(nuevos);
+      // Conciliación: los cheques que ya existían y cambiaron de estado en el banco
+      for(const r of previewData.filter(x=>x._upd)){
+        const upd={estado:r.estado}; if(r.estado==='debitado') upd.fecha_debito=r.fecha_vencimiento||hoy();
+        const {error:e2}=await db.from('cheques').update(upd).eq('id',r._id); if(!e2) actualizados++;
+      }
+    }catch(e){error=e;}
   }
 
   if(error){toast('Error al importar: ', 'error');if(btn){btn.disabled=false;btn.textContent='Reintentar';}return;}
 
   previewData=[];
-  toast(`✓ ${nuevos.length} registros importados correctamente.`, 'success');
+  toast(`✓ ${nuevos.length} registros importados${actualizados?` · ${actualizados} cheques cambiaron de estado`:''}.`, 'success');
   mostrarImportar();
 }
 
@@ -867,30 +1197,6 @@ async function borrarMovimiento(id){
   cargarMovimientos();
 }
 
-function abrirNuevoCheque(){
-  document.getElementById('modal-cheque').classList.add('show');
-}
-
-async function guardarCheque(){
-  const numero=document.getElementById('nc-numero').value.trim();
-  const monto=parseFloat(document.getElementById('nc-monto').value)||0;
-  if(!numero||!monto){toast('Completá número y monto.', 'warn');return;}
-  let error;
-  try{ await EgresosAPI.crearCheque({
-    empresa_id:document.getElementById('nc-empresa').value,
-    tipo:document.getElementById('nc-tipo').value,
-    numero,banco:document.getElementById('nc-banco').value||null,
-    titular:document.getElementById('nc-titular').value||null,
-    monto,estado:'pendiente',
-    fecha_emision:document.getElementById('nc-emision').value||null,
-    fecha_vencimiento:document.getElementById('nc-vencimiento').value||null,
-  });
-  }catch(e){error=e;}
-  if(error){toast('Error: '+(error?.message||String(error)), 'error');return;}
-  cerrarModal('modal-cheque');
-  cargarCheques();
-}
-
 async function actualizarCheque(id,estado){
   await EgresosAPI.actualizarEstadoCheque(id,estado);
   cargarCheques();
@@ -915,6 +1221,7 @@ async function actualizarBadgeOrdenes(){
 // ── TAB ÓRDENES DE PAGO ───────────────────────────────────────
 let ordenId=null;
 async function cargarOrdenes(){
+  if(tabActual==='agenda'){ window._chqPend=null; return cargarAgenda(); }
   // Obtener el panel principal
   let container=document.querySelector('.panel');
   if(!container) return;
@@ -1025,9 +1332,9 @@ function actualizarSeleccion() {
 // IDs seleccionados para pago múltiple
 let ordenesSeleccionadas = [];
 
-function abrirOrdenPagoMultiple() {
+function abrirOrdenPagoMultiple(idsDirectos) {
   const checks = [...document.querySelectorAll('.check-orden:checked')];
-  ordenesSeleccionadas = checks.map(c => c.dataset.id);
+  ordenesSeleccionadas = Array.isArray(idsDirectos) ? idsDirectos : checks.map(c => c.dataset.id);
   if (ordenesSeleccionadas.length < 2) { toast('Seleccioná al menos 2 egresos.', 'warn'); return; }
 
   // Calcular total de los seleccionados
@@ -1752,6 +2059,153 @@ function cerrarModal(id){document.getElementById(id).classList.remove('show');}
 // logout() → ahora en ERP.logout() (erp-sidebar.js)
 
 init();
+
+// ══════════════════════════════════════════════════════════════
+// FINANZAS — ETAPA 2: agenda y programación de pagos
+// ══════════════════════════════════════════════════════════════
+let _agRows=[], _agSel=new Set(), _agProv={};
+const sumaAg=a=>a.reduce((s,r)=>s+r._saldo,0);
+function sumarDias(f,d){const x=new Date(f+'T12:00:00');x.setDate(x.getDate()+d);return x.toISOString().slice(0,10);}
+
+async function cargarAgenda(){
+  document.getElementById('kpis').innerHTML='';
+  document.getElementById('contenido').innerHTML='<div class="spinner-wrap"><div class="spinner"></div>Cargando...</div>';
+  const [eg,provs]=await Promise.all([EgresosAPI.getEgresos({pagado:false}),EgresosAPI.getProveedores({})]);
+  _agProv=Object.fromEntries((provs||[]).map(p=>[p.id,p]));
+  _agRows=(eg||[]).map(r=>{
+    const dp=_agProv[r.proveedor_id]?.dias_pago;
+    let f=r.fecha_vencimiento_pago, est=false;
+    if(!f&&r.fecha_egreso){ f=sumarDias(r.fecha_egreso, dp!=null?dp:30); est=true; }
+    return {...r,_fecha:f,_estimada:est,_saldo:Math.max(Number(r.monto||0)-Number(r.monto_pagado||0),0)};
+  }).filter(r=>r._saldo>0.5);
+  _agSel=new Set([..._agSel].filter(id=>_agRows.some(r=>r.id===id)));
+  renderAgenda();
+}
+
+function bucketAg(f){
+  const h=hoy(); if(!f) return 'sin';
+  if(f<h) return 'atr';
+  const lun=d=>{const x=new Date(d+'T12:00:00');x.setDate(x.getDate()-((x.getDay()+6)%7));return x.toISOString().slice(0,10);};
+  const l0=lun(h), l1=sumarDias(l0,7), l2=sumarDias(l0,14);
+  if(f<l1) return 'sem'; if(f<l2) return 'prox'; if(f<sumarDias(l0,35)) return 'mes'; return 'mas';
+}
+const BUCKETS=[['atr','Atrasado','var(--red)'],['sem','Esta semana','var(--orange)'],['prox','Próxima semana','var(--blue)'],['mes','Próximas 3 semanas','var(--text-soft)'],['mas','Más adelante','var(--muted)'],['sin','Sin fecha','var(--muted)']];
+
+function renderAgenda(){
+  const emp=document.getElementById('sel-empresa').value;
+  const q=(document.getElementById('ag-buscar')?.value||'').toLowerCase();
+  let rs=_agRows.filter(r=>!emp||r.empresa_id===emp);
+  if(q) rs=rs.filter(r=>[r.proveedores?.nombre,r.descripcion,r.numero_factura].some(x=>String(x||'').toLowerCase().includes(q)));
+  const by=k=>rs.filter(r=>bucketAg(r._fecha)===k);
+  const sinLib=rs.filter(r=>!r.liberado_pago);
+  document.getElementById('kpis').innerHTML=`
+    <div class="kpi-card red"><div class="kpi-label">Atrasado</div><div class="kpi-value">${fmt(sumaAg(by('atr')))}</div><div style="font-size:11px;color:var(--muted);margin-top:4px">${by('atr').length} facturas</div></div>
+    <div class="kpi-card orange"><div class="kpi-label">Vence esta semana</div><div class="kpi-value">${fmt(sumaAg(by('sem')))}</div><div style="font-size:11px;color:var(--muted);margin-top:4px">${by('sem').length} facturas</div></div>
+    <div class="kpi-card blue"><div class="kpi-label">Próximas 4 semanas</div><div class="kpi-value">${fmt(sumaAg(by('prox'))+sumaAg(by('mes')))}</div></div>
+    <div class="kpi-card"><div class="kpi-label">Sin liberar</div><div class="kpi-value">${fmt(sumaAg(sinLib))}</div><div style="font-size:11px;color:var(--muted);margin-top:4px">${sinLib.length} facturas a aprobar</div></div>`;
+  const prevQ=document.getElementById('ag-buscar')?.value||'';
+  document.getElementById('contenido').innerHTML=`
+    <div class="panel" style="margin-bottom:14px"><div style="padding:14px 18px;display:flex;gap:12px;flex-wrap:wrap;align-items:flex-end">
+      <div><div class="ag-lbl">Plata disponible para pagar</div><input type="number" id="ag-monto" step="1000" placeholder="Ej: 40000000" style="width:180px"></div>
+      <div><div class="ag-lbl">Pagar hasta (vencimientos)</div><input type="date" id="ag-hasta" value="${sumarDias(hoy(),7)}"></div>
+      <button class="btn btn-primary btn-sm" onclick="armarPropuesta()">Armar propuesta de pagos</button>
+      <input type="text" id="ag-buscar" placeholder="Proveedor, factura…" value="${escC(prevQ)}" oninput="clearTimeout(window._tAg);window._tAg=setTimeout(renderAgenda,250)" style="min-width:200px;margin-left:auto">
+    </div><div id="ag-propuesta" style="padding:0 18px 12px;font-size:12.5px;color:var(--muted)">La propuesta tilda primero lo atrasado y lo que vence antes, hasta cubrir la plata disponible. Después podés sacar o agregar a mano.</div></div>
+    <div class="panel">
+      ${BUCKETS.map(([k,l,c])=>{const g=by(k).sort((a,b)=>String(a._fecha).localeCompare(String(b._fecha))); if(!g.length) return '';
+        return `<details class="ag-grupo" ${['atr','sem','prox'].includes(k)?'open':''}>
+          <summary><span style="color:${c};font-weight:600">${l}</span><span class="mono">${g.length} · ${fmt(sumaAg(g))}</span></summary>
+          <table><tbody>${g.map(r=>`<tr>
+            <td style="width:30px"><input type="checkbox" ${_agSel.has(r.id)?'checked':''} onchange="agSel('${r.id}',this.checked)" style="width:14px;height:14px;accent-color:var(--blue)"></td>
+            <td><div style="font-weight:500">${escC(r.proveedores?.nombre||'Sin proveedor')}</div><div style="font-size:11px;color:var(--muted)">${escC(r.empresas?.nombre||'')} · ${escC(r.numero_factura||'s/n')} · ${escC((r.descripcion||'').slice(0,60))}</div></td>
+            <td style="white-space:nowrap"><input type="date" value="${r._fecha||''}" onchange="programarPago('${r.id}',this.value)" title="Fecha programada de pago" style="padding:5px 8px;font-size:12px;${r._fecha&&r._fecha<hoy()?'color:var(--red)':''}">${r._estimada?'<div style="font-size:10px;color:var(--muted)">estimada</div>':''}</td>
+            <td>${r.liberado_pago?'<span class="tag-lib">Liberado</span>':`<button class="btn btn-sm btn-ghost" onclick="liberarDesdeAgenda('${r.id}')">Liberar</button>`}</td>
+            <td class="mono" style="text-align:right;white-space:nowrap">${fmt(r._saldo)}${Number(r.monto_pagado||0)>0?`<div style="font-size:10px;color:var(--muted)">de ${fmt(r.monto)}</div>`:''}</td>
+          </tr>`).join('')}</tbody></table></details>`;}).join('')||'<div style="padding:30px;text-align:center;color:var(--muted)">No hay pagos pendientes. 👌</div>'}
+      <div id="ag-barra" class="pf-barra" style="display:none"></div>
+    </div>`;
+  agBarra();
+}
+function agSel(id,on){ on?_agSel.add(id):_agSel.delete(id); agBarra(); }
+function agBarra(){
+  const b=document.getElementById('ag-barra'); if(!b) return;
+  const sel=_agRows.filter(r=>_agSel.has(r.id));
+  if(!sel.length){b.style.display='none';return;}
+  const emps=new Set(sel.map(r=>r.empresa_id)), sinLib=sel.filter(r=>!r.liberado_pago).length;
+  b.style.display='flex';
+  b.innerHTML=`<span><strong>${sel.length}</strong> facturas · <strong class="mono">${fmt(sumaAg(sel))}</strong></span>
+    ${sinLib?`<span style="color:var(--orange)">${sinLib} sin liberar</span>`:''}
+    ${emps.size>1?'<span style="color:var(--orange)">Son de las dos empresas: la OP es de una sola</span>':''}
+    <span id="ag-sug" style="color:var(--muted)"></span>
+    <button class="btn btn-ghost btn-sm" onclick="_agSel.clear();renderAgenda()">Limpiar</button>
+    <button class="btn btn-success btn-sm" ${emps.size>1?'disabled':''} onclick="pagarDesdeAgenda()">💳 Generar orden de pago</button>`;
+  sugerirFechaCheque(sumaAg(sel),[...emps][0]).then(f=>{const el=document.getElementById('ag-sug'); if(el&&f) el.innerHTML=`Si pagás con cheque: fecha sugerida <strong style="color:var(--text)">${fmtF(f.fecha)}</strong>${f.nota?` <span title="${escC(f.nota)}">ⓘ</span>`:''}`;});
+}
+
+// Propuesta: lo atrasado y lo que vence antes, hasta cubrir la plata disponible
+function armarPropuesta(){
+  const monto=parseFloat(document.getElementById('ag-monto').value)||0;
+  const hasta=document.getElementById('ag-hasta').value||'9999-12-31';
+  const emp=document.getElementById('sel-empresa').value;
+  if(!monto){toast('Cargá cuánta plata hay para pagar.','warn');return;}
+  const cand=_agRows.filter(r=>(!emp||r.empresa_id===emp)&&r._fecha&&r._fecha<=hasta).sort((a,b)=>String(a._fecha).localeCompare(String(b._fecha)));
+  _agSel.clear(); let resto=monto; const fuera=[];
+  cand.forEach(r=>{ if(r._saldo<=resto){_agSel.add(r.id);resto-=r._saldo;} else fuera.push(r); });
+  const sel=_agRows.filter(r=>_agSel.has(r.id));
+  renderAgenda();
+  document.getElementById('ag-monto').value=monto; document.getElementById('ag-hasta').value=hasta==='9999-12-31'?'':hasta;
+  document.getElementById('ag-propuesta').innerHTML=`<span style="color:var(--text)">Propuesta: <strong>${sel.length}</strong> facturas por <strong class="mono">${fmt(sumaAg(sel))}</strong> · sobran ${fmt(resto)}</span>`+
+    (fuera.length?` · <span style="color:var(--orange)">quedan afuera ${fuera.length} (${fmt(sumaAg(fuera))}) que vencen hasta el ${fmtF(hasta)}</span>`:'')+
+    (emp?'':' · <span style="color:var(--orange)">Elegí una empresa arriba para generar la OP.</span>');
+}
+
+async function programarPago(id,fecha){
+  const {error}=await db.from('egresos').update({fecha_vencimiento_pago:fecha||null}).eq('id',id);
+  if(error){toast('Error: '+error.message,'error');return;}
+  const r=_agRows.find(x=>x.id===id); if(r){r.fecha_vencimiento_pago=fecha;r._fecha=fecha;r._estimada=false;}
+  toast('Fecha de pago programada.','success',1200); renderAgenda();
+}
+async function liberarIds(ids){
+  const u=await getUsuario();
+  for(const id of ids){ const r=_agRows.find(x=>x.id===id);
+    await db.from('egresos').update({liberado_pago:true,liberado_por:u?.email||'',liberado_at:new Date().toISOString(),fecha_vencimiento_pago:r?._fecha||null}).eq('id',id);
+    if(r){r.liberado_pago=true;r.liberado_por=u?.email||'';r._estimada=false;}
+    await registrarAuditoria('caja','liberar_pago','egresos',id,null);
+  }
+}
+async function liberarDesdeAgenda(id){ await liberarIds([id]); toast('Liberado para pago.','success',1200); renderAgenda(); }
+
+async function pagarDesdeAgenda(){
+  const sel=_agRows.filter(r=>_agSel.has(r.id));
+  const sinLib=sel.filter(r=>!r.liberado_pago);
+  if(sinLib.length){
+    if(!(await confirmar(`${sinLib.length} de las facturas no están liberadas. ¿Las libero ahora para poder pagarlas?`,{tipo:'warn',titulo:'Liberar y pagar',labelOk:'Liberar y seguir'}))) return;
+    await liberarIds(sinLib.map(r=>r.id));
+  }
+  document.getElementById('sel-empresa').value=sel[0].empresa_id;
+  window._ordenesRows=sel;
+  if(sel.length===1) abrirOrdenPago(sel[0].id); else abrirOrdenPagoMultiple(sel.map(r=>r.id));
+}
+
+// Fecha sugerida para un cheque: el primer día desde el cual el saldo
+// (bancos − cheques a debitar + cartera) no baja del mínimo durante 60 días
+async function sugerirFechaCheque(monto,empId){
+  try{
+    if(!monto) return null;
+    const saldos=(_saldos.length?_saldos:await getSaldos()).filter(s=>!empId||s.empresa_id===empId);
+    const sinSaldo=saldos.some(s=>!s.saldo_origen);
+    let base=saldos.reduce((s,c)=>s+Number(c.saldo_actual||0),0);
+    const minimo=saldos.reduce((s,c)=>s+Number(c.saldo_minimo||0),0);
+    const chq=(window._chqPend||(window._chqPend=await EgresosAPI.getCheques({estado:'pendiente'}))).filter(c=>!empId||c.empresa_id===empId);
+    const h=hoy(); const dias=[];
+    for(let i=0;i<=75;i++){ const d=sumarDias(h,i);
+      chq.filter(c=>c.fecha_vencimiento===d||(i===0&&c.fecha_vencimiento<h)).forEach(c=>{base+=(c.tipo==='emitido'?-1:1)*Number(c.monto||0);});
+      dias.push({d,s:base}); }
+    for(let i=1;i<=60;i++){ if(dias.slice(i,i+15).every(x=>x.s-monto>=minimo)) return {fecha:dias[i].d,nota:sinSaldo?'Ojo: hay cuentas sin saldo real cargado.':''}; }
+    return {fecha:sumarDias(h,60),nota:'No hay una fecha que deje el saldo sobre el mínimo: revisá antes de emitir.'};
+  }catch(e){ return null; }
+}
+
 </script>
 </body>
 </html>

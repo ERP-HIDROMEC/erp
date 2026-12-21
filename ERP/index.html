@@ -208,6 +208,51 @@
   .main { margin-left:0; padding:14px; }
   .mob-header { display:flex!important; align-items:center; justify-content:space-between; margin-bottom:14px; }
 }
+
+/* ── Flujo de caja ── */
+.fx-btn { border-color:rgba(51,140,237,.4); color:var(--text-soft); }
+.fx-panel { background:var(--bg2); border:1px solid var(--border); border-radius:12px; padding:14px 16px; margin-bottom:16px; display:flex; gap:14px; flex-wrap:wrap; }
+.fx-ctrl { display:flex; flex-direction:column; gap:4px; }
+.fx-ctrl > label { font-size:10.5px; color:var(--muted); text-transform:uppercase; letter-spacing:.04em; }
+.fx-ctrl input, .fx-ctrl select, .fx-recform input, .fx-recform select { background:var(--bg3); border:1px solid var(--border); border-radius:7px; color:var(--text); padding:6px 9px; font-size:12.5px; font-family:inherit; }
+.fx-inl { display:flex; align-items:center; gap:6px; font-size:12px; color:var(--muted); }
+.fx-inl input { width:64px; }
+.fx-checks { gap:5px; justify-content:flex-end; }
+.fx-checks label { font-size:12px; color:var(--text-soft); text-transform:none; letter-spacing:0; display:flex; gap:6px; align-items:center; cursor:pointer; }
+.fx-tit { font-size:13.5px; font-weight:600; margin-bottom:10px; display:flex; align-items:center; gap:10px; }
+.fx-tit span { font-size:12px; color:var(--muted); font-weight:400; }
+.fx-aviso { background:rgba(245,158,11,.1); border:1px solid rgba(245,158,11,.3); color:var(--orange); border-radius:10px; padding:10px 14px; font-size:12.5px; margin-bottom:14px; }
+.fx-aviso a { color:var(--text); }
+.fx-tabla { width:100%; border-collapse:collapse; font-size:12px; }
+.fx-tabla th, .fx-tabla td { padding:7px 10px; text-align:right; white-space:nowrap; border-bottom:1px solid var(--border); font-family:'DM Mono',monospace; }
+.fx-tabla th { color:var(--muted); font-weight:500; font-size:11px; background:var(--bg3); position:sticky; top:0; }
+.fx-tabla td:first-child, .fx-tabla th:first-child { text-align:left; font-family:'DM Sans',sans-serif; position:sticky; left:0; background:var(--bg2); min-width:190px; }
+.fx-tabla th:first-child { background:var(--bg3); }
+.fx-sec td { font-family:'DM Sans',sans-serif !important; font-size:10.5px; text-transform:uppercase; letter-spacing:.05em; color:var(--muted); padding-top:12px; text-align:left !important; }
+.fx-saldo td { font-weight:600; background:var(--bg3) !important; }
+.fx-neto td { font-weight:600; }
+.fx-cel { cursor:pointer; }
+.fx-cel:hover { background:var(--bg3); color:var(--blue); }
+.fx-vacia { color:var(--border); }
+.fx-atr { color:var(--orange); margin-left:3px; }
+.fx-det { width:100%; border-collapse:collapse; font-size:12.5px; }
+.fx-det td { padding:7px 8px; border-top:1px solid var(--border); vertical-align:top; }
+.fx-tag { font-size:10px; color:var(--orange); background:rgba(245,158,11,.12); border-radius:8px; padding:1px 6px; }
+.fx-tip { position:absolute; background:var(--bg3); border:1px solid var(--border); border-radius:8px; padding:8px 10px; font-size:12px; pointer-events:none; min-width:150px; box-shadow:0 6px 20px rgba(0,0,0,.35); }
+.fx-2col { display:grid; grid-template-columns:1fr 1fr; gap:16px; }
+@media (max-width:900px){ .fx-2col { grid-template-columns:1fr; } }
+.fx-bar { display:grid; grid-template-columns:90px 1fr 110px; gap:10px; align-items:center; font-size:12px; margin-bottom:8px; }
+.fx-bar div { background:var(--bg3); border-radius:4px; height:10px; overflow:hidden; }
+.fx-bar i { display:block; height:100%; border-radius:0 4px 4px 0; }
+.fx-bar b { text-align:right; font-weight:500; }
+.fx-sub { font-size:10.5px; text-transform:uppercase; letter-spacing:.05em; color:var(--muted); margin:14px 0 6px; }
+.fx-li { display:flex; justify-content:space-between; gap:10px; padding:6px 0; border-top:1px solid var(--border); font-size:12.5px; align-items:center; }
+.fx-li b { font-weight:500; }
+.fx-x { background:none; border:none; color:var(--muted); cursor:pointer; font-size:12px; padding:2px 4px; }
+.fx-x:hover { color:var(--text); }
+.fx-recform { display:flex; gap:6px; flex-wrap:wrap; margin-top:12px; }
+.fx-recform #fr-concepto { flex:1; min-width:160px; }
+.fx-nota { font-size:11.5px; color:var(--muted); line-height:1.55; margin:4px 2px 30px; }
 </style>
 </head>
 <body>
@@ -244,6 +289,7 @@
       <button class="period-btn" data-periodo="sem"   onclick="setPeriodo('sem',this)">Semestre</button>
       <button class="period-btn" data-periodo="anio"  onclick="setPeriodo('anio',this)">Año</button>
       <button class="period-btn" data-periodo="custom" onclick="setPeriodo('custom',this)">Personalizado</button>
+      <button class="period-btn fx-btn" data-periodo="flujo" onclick="setPeriodo('flujo',this)">💸 Flujo de caja</button>
     </div>
     <div class="custom-range" id="custom-range" style="display:none">
       <input type="date" id="f-desde" onchange="recargar()">
@@ -370,6 +416,8 @@
   </div><!-- /vista-general -->
 
   <!-- ═══════════════════════════════════ VISTA PERÍODO ═══════════════════════════════════ -->
+  <div id="vista-flujo" style="display:none"></div>
+
   <div id="vista-periodo">
 
     <!-- KPIs del período -->
@@ -580,6 +628,15 @@ function setEmpresa(id, btn) {
 }
 
 function recargar() {
+  const esFlujo = periodoActivo === 'flujo';
+  document.getElementById('vista-flujo').style.display = esFlujo ? 'block' : 'none';
+  if (esFlujo) {
+    document.getElementById('periodo-label').textContent = 'Proyección desde hoy';
+    document.getElementById('vista-general').style.display = 'none';
+    document.getElementById('vista-periodo').style.display = 'none';
+    if (_fx) fxRender(); else cargarFlujoDash();
+    return;
+  }
   document.getElementById('periodo-label').textContent = labelPeriodo();
   const esGeneral = periodoActivo === 'general';
   document.getElementById('vista-general').style.display = esGeneral ? 'block' : 'none';
@@ -1339,6 +1396,373 @@ async function init() {
   document.getElementById('vista-periodo').style.display = 'none';
 
   recargar();
+}
+
+
+// ══════════════════════════════════════════════════════════════
+// FLUJO DE CAJA PROYECTADO (Finanzas — Etapa 3)
+// ══════════════════════════════════════════════════════════════
+let _fx = null;            // datos crudos traídos de la base
+let _fxRes = null;         // última proyección calculada
+let _fxDet = null;         // celda abierta en el detalle
+const FX_ING = [['cobranzas','Cobranza de facturas'],['cartera','Cheques en cartera'],['remitos','Remitos sin facturar'],['presupuestos','Presupuestos confirmados']];
+const FX_EGR = [['cheques','Cheques emitidos'],['proveedores','Proveedores'],['sueldos','Sueldos'],['cargas','Cargas sociales y sindicatos'],['impuestos','Impuestos'],['planes','Planes AFIP'],['recurrentes','Gastos fijos cargados a mano']];
+const fxEsc = s => String(s ?? '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+const fxDia = (f, d) => { const x = new Date(f + 'T12:00:00'); x.setDate(x.getDate() + Number(d||0)); return x.toISOString().slice(0,10); };
+const fxLunes = f => { const x = new Date(f + 'T12:00:00'); x.setDate(x.getDate() - ((x.getDay()+6)%7)); return x.toISOString().slice(0,10); };
+const fxM = n => { const a = Math.abs(n); const s = a >= 1e9 ? (a/1e9).toFixed(2).replace('.',',')+' mil M' : a >= 1e6 ? (a/1e6).toFixed(1).replace('.',',')+' M' : Math.round(a).toLocaleString('es-AR'); return (n < 0 ? '−' : '') + '$ ' + s; };
+
+async function fxTraer(){
+  const q = async (t, sel='*', f) => { let x = db.from(t).select(sel); if (f) x = f(x); return await traerTodo(x); };
+  const [saldos, fci, deuda, cartera, chq, prov, demora, rem, fijos, planes, rec, pres, agui, usd] = await Promise.all([
+    q('v_saldos_cuentas'),
+    q('caja_fci','empresa_id,tipo,monto'),
+    q('v_deuda_clientes','*', x => x.order('factura_id')),
+    q('v_cheques_cartera','*', x => x.order('id')),
+    q('v_cheques_a_debitar','*', x => x.order('id')),
+    q('v_deuda_proveedores','*', x => x.order('egreso_id')),
+    q('v_demora_clientes'),
+    q('v_remitos_a_facturar','*', x => x.order('remito_id')),
+    q('v_egresos_fijos_patron'),
+    q('planes_pago_afip','empresa_id,descripcion,nro_plan,cuota_actual,monto_cuota,fecha_vencimiento', x => x.eq('pagado', false).order('id')),
+    q('gastos_recurrentes','*', x => x.order('created_at')),
+    q('presupuestos','id,empresa_id,cliente_id,cliente_nombre,numero,descripcion,precio_venta,moneda,estado,fecha_entrega_comprometida,fecha_confirmacion,clientes(nombre)', x => x.eq('activo', true).in('estado',['confirmada','aprobada','en_produccion']).order('id')),
+    q('sueldos','empresa_id,periodo', x => x.eq('tipo','aguinaldo').gte('periodo', String(new Date().getFullYear()-1)).order('id')),
+    db.from('facturas_emitidas').select('tipo_cambio').eq('moneda','USD').not('tipo_cambio','is',null).order('fecha_emision',{ascending:false}).limit(1),
+  ]);
+  return { saldos, fci, deuda, cartera, chq, prov, demora, rem, fijos, planes, rec, pres, agui, tc: Number(usd?.data?.[0]?.tipo_cambio || 0) };
+}
+
+function fxParams(){
+  const v = id => document.getElementById(id);
+  return {
+    horizonte: v('fx-horizonte')?.value || 'semanas',
+    demoraExtra: parseInt(v('fx-demora')?.value) || 0,
+    sinPago: v('fx-sinpago')?.value || '',
+    aumento: (parseFloat(v('fx-aumento')?.value) || 0) / 100,
+    remitos: v('fx-remitos') ? v('fx-remitos').checked : true,
+    presupuestos: v('fx-pres') ? v('fx-pres').checked : false,
+    tc: parseFloat(v('fx-tc')?.value) || 0,
+    usarDemora: v('fx-usardemora') ? v('fx-usardemora').checked : true,
+  };
+}
+
+// Arma la lista de movimientos futuros: {fecha, cat, monto(+/-), desc, atrasado}
+function fxEventos(D, P, emp){
+  const h = hoy(), ev = [];
+  const okEmp = r => !emp || r.empresa_id === emp;
+  const fechaEv = f => (!f || f < h) ? h : f;
+  const dem = {}, plazo = {};
+  D.demora.forEach(d => { dem[d.empresa_id+'|'+d.cliente_id] = d.demora_dias; plazo[d.empresa_id+'|'+d.cliente_id] = d.plazo_dias; });
+  const demoraDe = r => (P.usarDemora ? Math.max(0, Math.min(90, dem[r.empresa_id+'|'+r.cliente_id] || 0)) : 0) + P.demoraExtra;
+  const excluido = r => P.sinPago && r.cliente_id === P.sinPago;
+
+  D.deuda.filter(okEmp).forEach(r => {
+    if (excluido(r) || Number(r.saldo_ars) <= 0) return;
+    const base = r.fecha_cobro_estimada || fxDia(r.fecha_emision, 30);
+    const f = fxDia(base, demoraDe(r));
+    ev.push({ fecha: fechaEv(f), cat: 'cobranzas', monto: Number(r.saldo_ars), atrasado: f < h,
+      desc: `${r.cliente||'—'} · FC ${r.numero_factura||''}`, sub: `vencía ${fmtF(base)}${demoraDe(r)?` · +${demoraDe(r)} días de demora`:''}` });
+  });
+  D.cartera.filter(okEmp).forEach(r => {
+    if (excluido(r)) return;
+    ev.push({ fecha: fechaEv(r.fecha_vencimiento), cat: 'cartera', monto: Number(r.monto), atrasado: r.fecha_vencimiento < h,
+      desc: `Cheque ${r.numero||''} · ${r.cliente||r.titular||''}`, sub: `vence ${fmtF(r.fecha_vencimiento)}` });
+  });
+  if (P.remitos) D.rem.filter(okEmp).forEach(r => {
+    if (excluido(r)) return;
+    const fFac = fxDia(h, 7);  // se supone que se factura dentro de una semana
+    const pl = plazo[r.empresa_id+'|'+r.cliente_id] ?? 30;
+    ev.push({ fecha: fxDia(fFac, pl + demoraDe(r)), cat: 'remitos', monto: Number(r.total_con_iva),
+      desc: `${r.cliente||'—'} · Remito ${r.numero_formateado||''}`, sub: `sin facturar hace ${r.dias_sin_facturar} días · se supone factura en 7 días + ${pl} de plazo` });
+  });
+  if (P.presupuestos) D.pres.filter(okEmp).forEach(r => {
+    if (excluido(r)) return;
+    let m = Number(r.precio_venta || 0); if (r.moneda === 'USD') m *= (P.tc || D.tc || 0);
+    if (!m) return;
+    const ent = r.fecha_entrega_comprometida && r.fecha_entrega_comprometida > h ? r.fecha_entrega_comprometida : fxDia(h, 30);
+    ev.push({ fecha: fxDia(ent, 30 + demoraDe(r)), cat: 'presupuestos', monto: m * 1.21,
+      desc: `${r.clientes?.nombre || r.cliente_nombre || '—'} · ${r.numero||''}`, sub: `${r.estado} · entrega ${fmtF(ent)} + 30 días` });
+  });
+
+  D.chq.filter(okEmp).forEach(r => ev.push({ fecha: fechaEv(r.fecha_vencimiento), cat: 'cheques', monto: -Number(r.monto), atrasado: r.fecha_vencimiento < h,
+    desc: `Cheque ${r.numero||''} · ${r.titular||''}`, sub: `debita ${fmtF(r.fecha_vencimiento)}` }));
+  D.prov.filter(okEmp).forEach(r => {
+    if (Number(r.saldo) <= 0) return;
+    const f = r.fecha_vencimiento_pago || fxDia(r.fecha_egreso, 30);
+    ev.push({ fecha: fechaEv(f), cat: 'proveedores', monto: -Number(r.saldo), atrasado: f < h,
+      desc: `${r.proveedor||'Sin proveedor'} · ${r.numero_factura||'s/n'}`, sub: r.fecha_vencimiento_pago ? `programado ${fmtF(f)}` : `sin fecha: se supone 30 días (${fmtF(f)})` });
+  });
+  D.planes.filter(okEmp).forEach(r => ev.push({ fecha: fechaEv(r.fecha_vencimiento), cat: 'planes', monto: -Number(r.monto_cuota), atrasado: r.fecha_vencimiento < h,
+    desc: `Plan ${r.nro_plan||''} · cuota ${r.cuota_actual||''}`, sub: r.descripcion||'' }));
+
+  // Egresos fijos según lo pagado los últimos 3 meses (sueldos, cargas, impuestos)
+  const fin = P._hasta;
+  const mesHoy = h.slice(0,7);
+  let m0 = new Date(h.slice(0,7) + '-15T12:00:00');
+  while (m0.toISOString().slice(0,10) <= fin) {
+    const ym = m0.toISOString().slice(0,7), ult = new Date(m0.getFullYear(), m0.getMonth()+1, 0).getDate();
+    D.fijos.filter(okEmp).forEach(r => {
+      let monto = Number(r.monto_mensual);
+      if (ym !== mesHoy && ['sueldos','cargas'].includes(r.categoria)) monto *= (1 + P.aumento);
+      let f = `${ym}-${String(Math.min(r.dia_tipico||10, ult)).padStart(2,'0')}`;
+      if (ym === mesHoy) {
+        const resta = monto - Number(r.pagado_mes_actual||0);
+        if (resta < monto * 0.25) return;      // ya se pagó lo de este mes
+        monto = resta; if (f <= h) f = fxDia(h, 1);
+      }
+      if (f > fin) return;
+      ev.push({ fecha: f, cat: r.categoria, monto: -monto, desc: r.concepto, sub: `promedio últimos 3 meses${ym !== mesHoy && P.aumento && ['sueldos','cargas'].includes(r.categoria) ? ` +${Math.round(P.aumento*100)}%` : ''}` });
+    });
+    // Aguinaldo (junio y diciembre): medio sueldo mensual
+    const mm = ym.slice(5);
+    if (mm === '06' || mm === '12') {
+      const emps = [...new Set(D.fijos.filter(okEmp).map(r => r.empresa_id))];
+      emps.forEach(e => {
+        if (D.agui.some(a => a.empresa_id === e && a.periodo === ym)) return;
+        const sue = D.fijos.filter(r => r.empresa_id === e && r.categoria === 'sueldos').reduce((s,r) => s + Number(r.monto_mensual), 0);
+        let f = mm === '12' ? `${ym}-18` : `${ym}-30`;
+        const atr = f < h; if (atr) f = h;
+        if (f <= fin) ev.push({ fecha: f, cat: 'sueldos', monto: -(sue/2) * (ym === mesHoy ? 1 : 1 + P.aumento), atrasado: atr, desc: `Aguinaldo ${mm === '12' ? 'diciembre' : 'junio'}`, sub: 'estimado: medio sueldo mensual (todavía no está cargado en Sueldos)' });
+      });
+    }
+    m0.setMonth(m0.getMonth() + 1);
+  }
+  // Gastos recurrentes cargados a mano
+  D.rec.filter(r => r.activo !== false && okEmp(r)).forEach(r => {
+    const paso = { semanal: 0, mensual: 1, bimestral: 2, trimestral: 3, semestral: 6, anual: 12 }[r.frecuencia || 'mensual'] ?? 1;
+    const desde = r.desde && r.desde > h ? r.desde : h, hasta = r.hasta && r.hasta < fin ? r.hasta : fin;
+    if (paso === 0) { for (let f = fxDia(desde, 0); f <= hasta; f = fxDia(f, 7)) ev.push({ fecha: f, cat: 'recurrentes', monto: -Number(r.monto), desc: r.concepto, sub: 'semanal' }); return; }
+    const ini = r.desde ? new Date(r.desde + 'T12:00:00') : new Date(h + 'T12:00:00');
+    for (let d = new Date(ini.getFullYear(), ini.getMonth(), 15, 12); d.toISOString().slice(0,10) <= fxDia(hasta, 31); d.setMonth(d.getMonth() + paso)) {
+      const ult = new Date(d.getFullYear(), d.getMonth()+1, 0).getDate();
+      const f = `${d.toISOString().slice(0,7)}-${String(Math.min(r.dia_mes||1, ult)).padStart(2,'0')}`;
+      if (f > h && f >= desde && f <= hasta) ev.push({ fecha: f, cat: 'recurrentes', monto: -Number(r.monto), desc: r.concepto, sub: `${r.frecuencia||'mensual'} · día ${r.dia_mes||1}` });
+    }
+  });
+  return ev;
+}
+
+function fxProyectar(D, P, emp){
+  const h = hoy();
+  const per = [];
+  if (P.horizonte === 'meses') {
+    for (let i = 0; i < 6; i++) { const d = new Date(new Date(h+'T12:00:00').getFullYear(), new Date(h+'T12:00:00').getMonth() + i, 1, 12);
+      const ini = d.toISOString().slice(0,10), fin = new Date(d.getFullYear(), d.getMonth()+1, 0, 12).toISOString().slice(0,10);
+      per.push({ ini: i === 0 ? h : ini, fin, label: d.toLocaleDateString('es-AR', { month: 'short', year: '2-digit' }) }); }
+  } else {
+    const l0 = fxLunes(h);
+    for (let i = 0; i < 13; i++) { const ini = fxDia(l0, i*7), fin = fxDia(ini, 6);
+      per.push({ ini: i === 0 ? h : ini, fin, label: i === 0 ? 'Esta sem.' : ini.slice(8,10).replace(/^0/,'') + '/' + ini.slice(5,7).replace(/^0/,'') }); }
+  }
+  P._hasta = per[per.length-1].fin;
+  const ev = fxEventos(D, P, emp).filter(e => e.fecha <= P._hasta);
+  const ss = D.saldos.filter(s => !emp || s.empresa_id === emp);
+  const bancos = ss.reduce((s,c) => s + Number(c.saldo_actual || 0), 0);
+  const fci = D.fci.filter(r => !emp || r.empresa_id === emp).reduce((s,r) => s + (r.tipo === 'rescate' ? -1 : 1) * Number(r.monto || 0), 0);
+  const minimo = ss.reduce((s,c) => s + Number(c.saldo_minimo || 0), 0);
+  const sinSaldo = ss.filter(s => !s.saldo_origen).length;
+  let saldo = bancos + Math.max(fci, 0);
+  const inicial = saldo;
+  per.forEach(p => {
+    p.cats = {}; p.items = {};
+    ev.filter(e => e.fecha >= p.ini && e.fecha <= p.fin).forEach(e => { p.cats[e.cat] = (p.cats[e.cat]||0) + e.monto; (p.items[e.cat] = p.items[e.cat] || []).push(e); });
+    p.ing = Object.entries(p.cats).filter(([,v]) => v > 0).reduce((s,[,v]) => s+v, 0);
+    p.egr = Object.entries(p.cats).filter(([,v]) => v < 0).reduce((s,[,v]) => s+v, 0);
+    p.saldoIni = saldo; saldo += p.ing + p.egr; p.saldoFin = saldo;
+  });
+  // saldo diario para encontrar el punto más bajo
+  let s = inicial, minS = inicial, minF = h; const porDia = {};
+  ev.forEach(e => porDia[e.fecha] = (porDia[e.fecha]||0) + e.monto);
+  for (let f = h; f <= P._hasta; f = fxDia(f, 1)) { s += porDia[f] || 0; if (s < minS) { minS = s; minF = f; } }
+  const atrasados = ev.filter(e => e.atrasado);
+  return { per, inicial, bancos, fci: Math.max(fci,0), minimo, sinSaldo, minS, minF, final: saldo, atrasados, ev };
+}
+
+async function cargarFlujoDash(){
+  const cont = document.getElementById('vista-flujo');
+  if (!document.getElementById('fx-controles')) fxMontar();
+  document.getElementById('fx-cuerpo').innerHTML = '<div class="loading-state" style="padding:40px;text-align:center;color:var(--muted)">Armando la proyección…</div>';
+  try {
+    if (!_fx) _fx = await fxTraer();
+    const sel = document.getElementById('fx-sinpago');
+    if (sel && sel.options.length <= 1) {
+      const tot = {}; _fx.deuda.forEach(r => { tot[r.cliente_id] = tot[r.cliente_id] || { n: r.cliente, m: 0 }; tot[r.cliente_id].m += Number(r.saldo_ars||0); });
+      Object.entries(tot).sort((a,b) => b[1].m - a[1].m).slice(0, 25).forEach(([id,v]) => sel.add(new Option(`${v.n} (${fxM(v.m)})`, id)));
+    }
+    const tc = document.getElementById('fx-tc'); if (tc && !tc.value && _fx.tc) tc.value = _fx.tc;
+    fxRender();
+  } catch (e) {
+    console.error(e);
+    document.getElementById('fx-cuerpo').innerHTML = `<div style="padding:30px;color:var(--red)">No se pudo armar la proyección: ${fxEsc(e.message||e)}</div>`;
+  }
+}
+
+function fxMontar(){
+  document.getElementById('vista-flujo').innerHTML = `
+  <div class="fx-panel" id="fx-controles">
+    <div class="fx-ctrl"><label>Horizonte</label><select id="fx-horizonte" onchange="fxRender()"><option value="semanas">13 semanas</option><option value="meses">6 meses</option></select></div>
+    <div class="fx-ctrl"><label title="Días que se suman a lo que cada cliente suele atrasarse">Demora extra de clientes</label><div class="fx-inl"><input type="number" id="fx-demora" value="0" min="0" step="5" oninput="fxRenderLento()"> días</div></div>
+    <div class="fx-ctrl"><label>Si este cliente no paga</label><select id="fx-sinpago" onchange="fxRender()"><option value="">— Todos pagan —</option></select></div>
+    <div class="fx-ctrl"><label>Aumento de sueldos</label><div class="fx-inl"><input type="number" id="fx-aumento" value="0" step="1" oninput="fxRenderLento()"> % desde el mes que viene</div></div>
+    <div class="fx-ctrl"><label>Dólar (presupuestos USD)</label><input type="number" id="fx-tc" step="10" oninput="fxRenderLento()" style="width:100px"></div>
+    <div class="fx-ctrl fx-checks">
+      <label><input type="checkbox" id="fx-usardemora" checked onchange="fxRender()"> Usar demora real de cada cliente</label>
+      <label><input type="checkbox" id="fx-remitos" checked onchange="fxRender()"> Contar remitos sin facturar</label>
+      <label><input type="checkbox" id="fx-pres" onchange="fxRender()"> Contar presupuestos confirmados</label>
+    </div>
+    <button class="btn btn-ghost btn-sm" style="margin-left:auto;align-self:flex-end" onclick="_fx=null;cargarFlujoDash()">↻ Actualizar datos</button>
+  </div>
+  <div id="fx-cuerpo"></div>`;
+}
+
+function fxRenderLento(){ clearTimeout(window._fxT); window._fxT = setTimeout(fxRender, 300); }
+
+function fxRender(){
+  if (!_fx) return;
+  const P = fxParams(), emp = getEmpId();
+  const R = _fxRes = fxProyectar(_fx, P, emp);
+  const bajo = R.minS < R.minimo;
+  const ingAtr = R.atrasados.filter(e => e.monto > 0).reduce((s,e) => s+e.monto, 0);
+  const egrAtr = R.atrasados.filter(e => e.monto < 0).reduce((s,e) => s-e.monto, 0);
+  const totCat = c => R.per.reduce((s,p) => s + (p.cats[c]||0), 0);
+  document.getElementById('fx-cuerpo').innerHTML = `
+    ${R.sinSaldo ? `<div class="fx-aviso">⚠ ${R.sinSaldo} cuenta(s) no tienen el saldo real cargado: la proyección arranca de un saldo que puede estar mal. Cargalo en <a href="caja.html">Caja › Cuentas › Ajustar saldo</a> o importando un extracto reciente.</div>` : ''}
+    <div class="kpi-grid">
+      <div class="kpi-card blue"><div class="kpi-label">Plata hoy</div><div class="kpi-value">${fxM(R.inicial)}</div><div class="kpi-sub">bancos ${fxM(R.bancos)} · FCI ${fxM(R.fci)}</div></div>
+      <div class="kpi-card ${bajo ? 'red' : 'green'}"><div class="kpi-label">Punto más bajo</div><div class="kpi-value">${fxM(R.minS)}</div><div class="kpi-sub">el ${fmtF(R.minF)}${R.minimo ? ` · mínimo ${fxM(R.minimo)}` : ''}</div></div>
+      <div class="kpi-card ${R.final < R.inicial ? 'orange' : 'green'}"><div class="kpi-label">Saldo al ${fmtF(P._hasta)}</div><div class="kpi-value">${fxM(R.final)}</div><div class="kpi-sub">${R.final >= R.inicial ? 'sube' : 'baja'} ${fxM(Math.abs(R.final - R.inicial))}</div></div>
+      <div class="kpi-card orange"><div class="kpi-label">Atrasado (cuenta hoy)</div><div class="kpi-value">${fxM(ingAtr - egrAtr)}</div><div class="kpi-sub">a cobrar ${fxM(ingAtr)} · a pagar ${fxM(egrAtr)}</div></div>
+    </div>
+    <div class="fx-panel" style="display:block">
+      <div class="fx-tit">Saldo proyectado <span>${P.horizonte === 'meses' ? 'fin de cada mes' : 'fin de cada semana'}</span></div>
+      <div id="fx-chart" style="position:relative"></div>
+    </div>
+    <div class="fx-panel" style="display:block;padding:0;overflow:auto">
+      <table class="fx-tabla">
+        <thead><tr><th></th>${R.per.map(p => `<th>${fxEsc(p.label)}</th>`).join('')}<th>Total</th></tr></thead>
+        <tbody>
+          <tr class="fx-saldo"><td>Saldo inicial</td>${R.per.map(p => `<td>${fxM(p.saldoIni)}</td>`).join('')}<td></td></tr>
+          <tr class="fx-sec"><td colspan="${R.per.length+2}">Entra</td></tr>
+          ${FX_ING.map(([c,l]) => fxFila(R, c, l, totCat(c))).join('')}
+          <tr class="fx-sec"><td colspan="${R.per.length+2}">Sale</td></tr>
+          ${FX_EGR.map(([c,l]) => fxFila(R, c, l, totCat(c))).join('')}
+          <tr class="fx-neto"><td>Neto</td>${R.per.map(p => `<td style="color:${p.ing+p.egr < 0 ? 'var(--red)' : 'var(--green)'}">${fxM(p.ing+p.egr)}</td>`).join('')}<td>${fxM(R.final - R.inicial)}</td></tr>
+          <tr class="fx-saldo"><td>Saldo final</td>${R.per.map(p => `<td style="color:${p.saldoFin < R.minimo ? 'var(--red)' : 'var(--text)'}">${fxM(p.saldoFin)}</td>`).join('')}<td></td></tr>
+        </tbody>
+      </table>
+    </div>
+    <div id="fx-detalle"></div>
+    <div class="fx-2col">
+      <div class="fx-panel" style="display:block"><div class="fx-tit">Deuda de clientes por antigüedad</div><div id="fx-antig"></div></div>
+      <div class="fx-panel" style="display:block"><div class="fx-tit">Gastos fijos que no están en el sistema <span>alquileres, seguros, servicios…</span></div><div id="fx-rec"></div></div>
+    </div>
+    <div class="fx-nota">Cómo se calcula: facturas a cobrar en su fecha de vencimiento + lo que ese cliente suele atrasarse (últimos 12 meses); remitos sin facturar como si se facturaran en 7 días con el plazo habitual del cliente; proveedores en su fecha programada (o 30 días si no tienen); sueldos, cargas e impuestos con el promedio de lo pagado los últimos 3 meses en su día típico; aguinaldo como medio sueldo. Lo atrasado se cuenta hoy. <b>No incluye ventas nuevas</b> que todavía no tienen remito ni presupuesto: por eso a varios meses la línea tiende a bajar.</div>`;
+  fxChart(R);
+  fxAntiguedad(emp);
+  fxRecurrentes(emp);
+  if (_fxDet) fxVerDetalle(_fxDet.c, _fxDet.i, true);
+}
+
+function fxFila(R, c, l, tot){
+  if (!R.per.some(p => p.cats[c])) return '';
+  return `<tr><td>${l}</td>${R.per.map((p,i) => p.cats[c] ? `<td class="fx-cel" onclick="fxVerDetalle('${c}',${i})" title="Ver detalle">${fxM(Math.abs(p.cats[c]))}${(p.items[c]||[]).some(e => e.atrasado) ? '<span class="fx-atr" title="Incluye atrasados">•</span>' : ''}</td>` : '<td class="fx-vacia">—</td>').join('')}<td><strong>${fxM(Math.abs(tot))}</strong></td></tr>`;
+}
+
+function fxVerDetalle(c, i, refresh){
+  const p = _fxRes.per[i]; const it = (p?.items[c] || []).slice().sort((a,b) => a.fecha.localeCompare(b.fecha) || Math.abs(b.monto) - Math.abs(a.monto));
+  const el = document.getElementById('fx-detalle');
+  if (!refresh && _fxDet && _fxDet.c === c && _fxDet.i === i) { _fxDet = null; el.innerHTML = ''; return; }
+  if (!it.length) { _fxDet = null; el.innerHTML = ''; return; }
+  _fxDet = { c, i };
+  const nom = [...FX_ING, ...FX_EGR].find(x => x[0] === c)?.[1] || c;
+  const link = { cobranzas: 'facturas.html', cartera: 'caja.html', remitos: 'facturas.html', cheques: 'caja.html', proveedores: 'caja.html', presupuestos: 'presupuestos.html', planes: 'impuestos.html' }[c];
+  el.innerHTML = `<div class="fx-panel" style="display:block">
+    <div class="fx-tit">${nom} · ${fxEsc(p.label)} <span>${it.length} movimientos · ${fxM(Math.abs(it.reduce((s,e) => s+e.monto, 0)))}</span>
+      ${link ? `<a href="${link}" style="margin-left:auto;font-size:12px">Ir a la pantalla →</a>` : ''}<button class="btn btn-ghost btn-sm" onclick="_fxDet=null;document.getElementById('fx-detalle').innerHTML=''">Cerrar</button></div>
+    <table class="fx-det"><tbody>${it.slice(0, 200).map(e => `<tr>
+      <td class="mono">${fmtF(e.fecha)}${e.atrasado ? ' <span class="fx-tag">atrasado</span>' : ''}</td>
+      <td>${fxEsc(e.desc)}<div style="font-size:11px;color:var(--muted)">${fxEsc(e.sub||'')}</div></td>
+      <td class="mono" style="text-align:right">${fxM(Math.abs(e.monto))}</td></tr>`).join('')}</tbody></table>
+    ${it.length > 200 ? `<div style="font-size:12px;color:var(--muted);padding-top:8px">Mostrando 200 de ${it.length}.</div>` : ''}
+  </div>`;
+}
+
+// Gráfico de saldo: línea del saldo al cierre de cada período + línea del mínimo (SVG, sin librerías)
+function fxChart(R){
+  const el = document.getElementById('fx-chart'); if (!el) return;
+  const W = Math.max(el.clientWidth || 900, 500), H = 240, pl = 70, pr = 16, pt = 14, pb = 28;
+  const pts = [{ label: 'Hoy', v: R.inicial }, ...R.per.map(p => ({ label: p.label, v: p.saldoFin, p }))];
+  const vals = pts.map(x => x.v).concat([R.minimo, 0]);
+  let lo = Math.min(...vals), hi = Math.max(...vals); const pad = (hi - lo) * 0.1 || 1; lo -= pad; hi += pad;
+  const x = i => pl + i * (W - pl - pr) / (pts.length - 1), y = v => pt + (hi - v) * (H - pt - pb) / (hi - lo);
+  const ticks = 4, grid = [...Array(ticks+1)].map((_,i) => lo + (hi-lo)*i/ticks);
+  const path = pts.map((p,i) => `${i ? 'L' : 'M'}${x(i).toFixed(1)},${y(p.v).toFixed(1)}`).join(' ');
+  const area = `${path} L${x(pts.length-1).toFixed(1)},${y(Math.max(lo,0)).toFixed(1)} L${x(0).toFixed(1)},${y(Math.max(lo,0)).toFixed(1)} Z`;
+  el.innerHTML = `<svg width="${W}" height="${H}" style="display:block">
+    ${grid.map(g => `<line x1="${pl}" x2="${W-pr}" y1="${y(g)}" y2="${y(g)}" stroke="var(--border)" stroke-width="1"/><text x="${pl-8}" y="${y(g)+4}" text-anchor="end" font-size="10.5" fill="var(--muted)">${fxM(g).replace('$ ','')}</text>`).join('')}
+    ${lo < 0 ? `<line x1="${pl}" x2="${W-pr}" y1="${y(0)}" y2="${y(0)}" stroke="var(--text-soft)" stroke-width="1"/>` : ''}
+    ${R.minimo ? `<line x1="${pl}" x2="${W-pr}" y1="${y(R.minimo)}" y2="${y(R.minimo)}" stroke="#5a6278" stroke-width="1.5" stroke-dasharray="5 4"/><text x="${W-pr}" y="${y(R.minimo)-5}" text-anchor="end" font-size="10.5" fill="var(--muted)">mínimo ${fxM(R.minimo)}</text>` : ''}
+    <path d="${area}" fill="#338ced" opacity="0.08"/>
+    <path d="${path}" fill="none" stroke="#338ced" stroke-width="2" stroke-linejoin="round"/>
+    ${pts.map((p,i) => `<circle cx="${x(i)}" cy="${y(p.v)}" r="4" fill="${p.v < R.minimo ? 'var(--red)' : '#338ced'}" stroke="var(--bg2)" stroke-width="2"/>
+      <text x="${x(i)}" y="${H-8}" text-anchor="middle" font-size="10.5" fill="var(--muted)">${fxEsc(p.label)}</text>
+      <rect x="${x(i) - (W-pl-pr)/(pts.length-1)/2}" y="${pt}" width="${(W-pl-pr)/(pts.length-1)}" height="${H-pt-pb}" fill="transparent" data-i="${i}" class="fx-hit"/>`).join('')}
+  </svg><div id="fx-tip" class="fx-tip" style="display:none"></div>`;
+  const tip = document.getElementById('fx-tip');
+  el.querySelectorAll('.fx-hit').forEach(r => {
+    r.addEventListener('mouseenter', () => { const i = +r.dataset.i, p = pts[i];
+      tip.innerHTML = `<strong>${fxEsc(p.label)}</strong><div>Saldo: <b>${fxM(p.v)}</b></div>${p.p ? `<div style="color:var(--green)">Entra ${fxM(p.p.ing)}</div><div style="color:var(--orange)">Sale ${fxM(-p.p.egr)}</div>` : ''}`;
+      tip.style.display = 'block'; tip.style.left = Math.min(x(i) + 10, W - 170) + 'px'; tip.style.top = Math.max(y(p.v) - 30, 0) + 'px'; });
+    r.addEventListener('mouseleave', () => tip.style.display = 'none');
+  });
+}
+
+function fxAntiguedad(emp){
+  const el = document.getElementById('fx-antig'); if (!el) return;
+  const b = [['Al día', d => d <= 0], ['1–30 días', d => d > 0 && d <= 30], ['31–60', d => d > 30 && d <= 60], ['61–90', d => d > 60 && d <= 90], ['Más de 90', d => d > 90]];
+  const rows = _fx.deuda.filter(r => !emp || r.empresa_id === emp);
+  const tot = rows.reduce((s,r) => s + Number(r.saldo_ars||0), 0) || 1;
+  const top = {}; rows.filter(r => r.dias_vencida > 0).forEach(r => { top[r.cliente] = (top[r.cliente]||0) + Number(r.saldo_ars||0); });
+  el.innerHTML = b.map(([l,f], i) => { const m = rows.filter(r => f(r.dias_vencida||0)).reduce((s,r) => s + Number(r.saldo_ars||0), 0);
+      return `<div class="fx-bar"><span>${l}</span><div><i style="width:${(m/tot*100).toFixed(1)}%;background:${i === 0 ? '#00a888' : i < 3 ? '#e76624' : 'var(--red)'}"></i></div><b class="mono">${fxM(m)}</b></div>`; }).join('') +
+    `<div class="fx-sub">Más atrasados</div>` + (Object.entries(top).sort((a,b) => b[1]-a[1]).slice(0,5).map(([n,m]) => `<div class="fx-li"><span>${fxEsc(n)}</span><b class="mono">${fxM(m)}</b></div>`).join('') || '<div class="fx-li" style="color:var(--muted)">Nadie vencido 👌</div>');
+}
+
+function fxRecurrentes(emp){
+  const el = document.getElementById('fx-rec'); if (!el) return;
+  const rows = _fx.rec.filter(r => !emp || r.empresa_id === emp);
+  el.innerHTML = (rows.length ? rows.map(r => `<div class="fx-li"><span>${r.activo === false ? '<s>' : ''}${fxEsc(r.concepto)}${r.activo === false ? '</s>' : ''} <small style="color:var(--muted)">${r.frecuencia||'mensual'} · día ${r.dia_mes||1}${emp ? '' : ' · ' + (r.empresa_id === 'a2000000-0000-0000-0000-000000000002' ? 'Placemem' : 'Hidromec')}</small></span>
+      <span><b class="mono">${fxM(r.monto)}</b> <button class="fx-x" title="${r.activo === false ? 'Activar' : 'Pausar'}" onclick="fxRecToggle('${r.id}',${r.activo === false})">${r.activo === false ? '▶' : '⏸'}</button><button class="fx-x" title="Borrar" onclick="fxRecBorrar('${r.id}')">✕</button></span></div>`).join('')
+    : '<div class="fx-li" style="color:var(--muted)">Todavía no cargaste ninguno. Sueldos, cargas e impuestos ya se calculan solos.</div>') + `
+    <div class="fx-recform">
+      <input id="fr-concepto" placeholder="Concepto (ej: Alquiler galpón)">
+      <input id="fr-monto" type="number" placeholder="Monto" style="width:120px">
+      <select id="fr-frec"><option value="mensual">Mensual</option><option value="bimestral">Bimestral</option><option value="trimestral">Trimestral</option><option value="semestral">Semestral</option><option value="anual">Anual</option><option value="semanal">Semanal</option></select>
+      <input id="fr-dia" type="number" min="1" max="31" value="10" title="Día del mes" style="width:60px">
+      ${emp ? '' : `<select id="fr-emp"><option value="a1000000-0000-0000-0000-000000000001">Hidromec</option><option value="a2000000-0000-0000-0000-000000000002">Placemem</option></select>`}
+      <button class="btn btn-primary btn-sm" onclick="fxRecGuardar()">Agregar</button>
+    </div>`;
+}
+async function fxRecGuardar(){
+  const v = id => document.getElementById(id)?.value;
+  const concepto = (v('fr-concepto')||'').trim(), monto = parseFloat(v('fr-monto'));
+  if (!concepto || !monto) { toast('Completá concepto y monto.', 'warn'); return; }
+  const row = { empresa_id: getEmpId() || v('fr-emp'), concepto, monto, frecuencia: v('fr-frec'), dia_mes: parseInt(v('fr-dia')) || 1, categoria: 'fijo', activo: true, desde: hoy() };
+  const { data, error } = await db.from('gastos_recurrentes').insert(row).select().single();
+  if (error) { toast('Error: ' + error.message, 'error'); return; }
+  _fx.rec.push(data || row); toast('Gasto fijo agregado.', 'success', 1200); fxRender();
+}
+async function fxRecToggle(id, activar){
+  const { error } = await db.from('gastos_recurrentes').update({ activo: activar }).eq('id', id);
+  if (error) { toast('Error: ' + error.message, 'error'); return; }
+  const r = _fx.rec.find(x => x.id === id); if (r) r.activo = activar; fxRender();
+}
+async function fxRecBorrar(id){
+  if (!(await confirmar('¿Borrar este gasto fijo?'))) return;
+  const { error } = await db.from('gastos_recurrentes').delete().eq('id', id);
+  if (error) { toast('Error: ' + error.message, 'error'); return; }
+  _fx.rec = _fx.rec.filter(x => x.id !== id); fxRender();
 }
 
 init();

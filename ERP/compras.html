@@ -269,6 +269,13 @@
         <input type="text" id="np-email" placeholder="Opcional">
       </div>
     </div>
+    <div class="form-row">
+      <div class="form-group">
+        <label>Días de pago</label>
+        <input type="number" id="np-dias" min="0" step="1" placeholder="Ej: 30">
+        <div style="font-size:11px;color:var(--muted);margin-top:4px">Con esto la fecha de pago de cada factura se calcula sola (fecha factura + días).</div>
+      </div>
+    </div>
     <div class="modal-footer">
       <button class="btn btn-ghost" onclick="cerrarModal('modal-proveedor')">Cancelar</button>
       <button class="btn btn-primary" onclick="guardarProveedor()">Guardar proveedor</button>
@@ -604,37 +611,11 @@ async function confirmarOPMultiple(){
   const anioActual = new Date().getFullYear();
   const anioStr = String(anioActual);
 
-  let maxNro = 0;
-  try {
-    const { data: maxData, error: maxErr } = await db.rpc('get_max_op_nro', {
-      p_empresa_id: empresaIdOP,
-      p_anio: anioStr
-    });
-    if(maxErr) throw maxErr;
-    maxNro = maxData || 0;
-  } catch(rpcErr) {
-    console.warn('[OP] RPC falló, usando fallback JS:', rpcErr.message);
-    try {
-      const { data: fallback } = await db
-        .from('egresos')
-        .select('orden_pago_nro')
-        .eq('empresa_id', empresaIdOP)
-        .not('orden_pago_nro', 'is', null)
-        .gte('orden_pago_at', anioStr + '-01-01')
-        .lte('orden_pago_at', anioStr + '-12-31T23:59:59')
-        .limit(500);
-      const nros = (fallback || [])
-        .map(r => { const m = r.orden_pago_nro && r.orden_pago_nro.match(/OP-0*(\d+)-\d{4}/i); return m ? parseInt(m[1]) : 0; })
-        .filter(n => n > 0);
-      maxNro = nros.length ? Math.max(...nros) : 0;
-    } catch(fbErr) {
-      console.error('[OP] Fallback también falló:', fbErr);
-      toast('Error al calcular número de OP. Intentá de nuevo.', 'error');
-      return;
-    }
-  }
-  if(maxNro === 0){
-    if(!(await confirmar('No se pudo determinar el último número de OP.\n¿Querés continuar de todas formas?'))) return;
+  // Número de OP atómico (contador en la base: dos personas a la vez no pisan el número)
+  async function siguienteOP(){
+    const { data, error } = await db.rpc('get_next_op_nro', { p_empresa_id: empresaIdOP, p_anio: anioActual });
+    if(error) throw error;
+    return data;
   }
 
   // Cheques
@@ -668,8 +649,9 @@ async function confirmarOPMultiple(){
   const grupos = Object.values(gruposPorProveedor);
 
   for(const grupo of grupos){
-    maxNro++;
-    const nroOrden = 'OP-'+String(maxNro).padStart(4,'0')+'-'+anioStr;
+    let nroOrden;
+    try { nroOrden = await siguienteOP(); }
+    catch(e){ toast('No se pudo obtener el número de OP: '+(e.message||e), 'error'); return; }
     const totalGrupo = grupo.reduce((s,r)=>s+montosOP[r.id].monto, 0);
 
     for(const r of grupo){
@@ -1423,7 +1405,7 @@ async function cargarProveedores(){
 
   document.getElementById('contenido').innerHTML=`
     <div style="overflow-x:auto"><table>
-      <thead><tr><th>Empresa</th><th>Nombre</th><th>CUIT</th><th>Rubro</th><th>Teléfono</th><th>Email</th><th>Acciones</th></tr></thead>
+      <thead><tr><th>Empresa</th><th>Nombre</th><th>CUIT</th><th>Rubro</th><th>Teléfono</th><th>Email</th><th title="Días desde la fecha de factura hasta el pago">Días de pago</th><th>Acciones</th></tr></thead>
       <tbody>${rows.length?rows.map(r=>`<tr>
         <td style="font-size:12px">${r.empresas?.nombre||'-'}</td>
         <td><strong>${r.nombre}</strong></td>
@@ -1431,8 +1413,9 @@ async function cargarProveedores(){
         <td style="font-size:12px;color:var(--muted)">${r.rubro||'-'}</td>
         <td style="font-size:12px">${r.telefono||'-'}</td>
         <td style="font-size:12px">${r.email||'-'}</td>
+        <td><input type="number" min="0" value="${r.dias_pago??''}" placeholder="—" onchange="guardarDiasPago('${r.id}',this.value)" style="width:70px;padding:5px 8px;font-size:12px"></td>
         <td><button class="btn btn-sm btn-danger" onclick="borrarProveedor('${r.id}')">Borrar</button></td>
-      </tr>`).join(''):'<tr><td colspan="7" style="text-align:center;padding:40px;color:var(--muted)">Sin proveedores</td></tr>'}</tbody>
+      </tr>`).join(''):'<tr><td colspan="8" style="text-align:center;padding:40px;color:var(--muted)">Sin proveedores</td></tr>'}</tbody>
     </table></div>`;
 }
 
@@ -1508,6 +1491,10 @@ async function guardarEgreso(){
     fecha_pago_real:pagado?hoy():null,
     observaciones:document.getElementById('ne-obs').value||null,
   };
+  if(!pagado && !egresoEditId && payload.proveedor_id && payload.fecha_egreso){
+    const { data: pv } = await db.from('proveedores').select('dias_pago').eq('id',payload.proveedor_id).single();
+    if(pv && pv.dias_pago!=null) payload.fecha_vencimiento_pago = sumarDiasF(payload.fecha_egreso, pv.dias_pago);
+  }
   let error;
   try{ if(egresoEditId){ await EgresosAPI.actualizarEgreso(egresoEditId,payload); } else { await EgresosAPI.crearEgreso(payload); } }catch(e){error=e;}
   if(error){toast('Error: '+(error?.message||String(error)), 'error');return;}
@@ -1516,6 +1503,11 @@ async function guardarEgreso(){
 }
 
 async function borrarEgreso(id){
+  const { data: eg } = await db.from('egresos').select('pagado,monto_pagado,orden_pago_nro').eq('id',id).single();
+  if(eg && (eg.pagado || Number(eg.monto_pagado||0) > 0)){
+    toast('Este egreso ya tiene pagos'+(eg.orden_pago_nro?' ('+eg.orden_pago_nro+')':'')+'. Para borrarlo primero anulá el pago desde Caja › Historial pagos.', 'warn', 6000);
+    return;
+  }
   if(!(await confirmar('¿Borrar este egreso?'))) return;
   await EgresosAPI.eliminarEgreso(id);
   cargarEgresos();
@@ -1553,6 +1545,7 @@ async function guardarProveedor(){
     rubro:document.getElementById('np-rubro').value||null,
     telefono:document.getElementById('np-telefono').value||null,
     email:document.getElementById('np-email').value||null,
+    dias_pago:document.getElementById('np-dias').value===''?null:parseInt(document.getElementById('np-dias').value),
     activo:true,
   });
   }catch(e){error=e;}
@@ -1560,6 +1553,15 @@ async function guardarProveedor(){
   cerrarModal('modal-proveedor');
   cargarProveedores();
 }
+
+async function guardarDiasPago(id,v){
+  const dias = v===''?null:parseInt(v);
+  const { error } = await db.from('proveedores').update({dias_pago:dias}).eq('id',id);
+  if(error){ toast('Error: '+error.message,'error'); return; }
+  toast('Días de pago guardados.','success',1200);
+}
+
+function sumarDiasF(f,d){ const x=new Date(f+'T12:00:00'); x.setDate(x.getDate()+Number(d)); return x.toISOString().slice(0,10); }
 
 async function borrarProveedor(id){
   if(!(await confirmar('¿Borrar este proveedor?'))) return;
@@ -1586,6 +1588,12 @@ function abrirLiberar(id,desc,monto){
   liberarId=id;
   document.getElementById('lib-info').textContent=`${desc} - ${fmt(monto)}`;
   document.getElementById('lib-fecha').value='';
+  // Sugerir fecha: la ya programada, o fecha factura + días de pago del proveedor
+  db.from('egresos').select('fecha_egreso,fecha_vencimiento_pago,proveedores(dias_pago)').eq('id',id).single().then(({data:e})=>{
+    if(!e || liberarId!==id) return;
+    const f = e.fecha_vencimiento_pago || (e.fecha_egreso && e.proveedores?.dias_pago!=null ? sumarDiasF(e.fecha_egreso, e.proveedores.dias_pago) : '');
+    if(f && !document.getElementById('lib-fecha').value) document.getElementById('lib-fecha').value = f;
+  });
   document.getElementById('lib-obs').value='';
   document.getElementById('modal-liberar').classList.add('show');
 }
