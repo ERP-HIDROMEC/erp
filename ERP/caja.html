@@ -14,6 +14,7 @@
 <script src="caja.api.js"></script>
 <script src="egresos.api.js"></script>
 <script src="clientes.api.js"></script>
+<script src="flujo.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
 <style>
   .kpi-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:14px;margin-bottom:20px;}
@@ -82,6 +83,50 @@
 .tag-lib{font-size:11px;color:var(--green);background:rgba(34,197,94,.1);padding:2px 8px;border-radius:10px}
 .pf-barra{position:sticky;bottom:0;gap:14px;align-items:center;flex-wrap:wrap;padding:12px 18px;background:var(--bg2);border-top:1px solid var(--blue);font-size:13px;z-index:5}
 .pf-barra .btn:last-child{margin-left:auto}
+
+.cal-bar{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:12px}
+.cal-chk{display:flex;align-items:center;gap:6px;font-size:12.5px;color:var(--text-soft);cursor:pointer;text-transform:none;letter-spacing:0;font-weight:500}
+.cal-aviso{background:rgba(251,191,36,.1);border:1px solid rgba(251,191,36,.3);color:var(--orange);border-radius:10px;padding:8px 14px;font-size:12.5px;margin-bottom:10px}
+.cal-wrap{overflow-x:auto;background:var(--bg2);border:1px solid var(--border);border-radius:12px}
+.cal-tabla{width:100%;border-collapse:collapse;table-layout:fixed;min-width:760px}
+.cal-tabla th{font-size:11px;color:var(--muted);font-weight:500;padding:8px;border-bottom:1px solid var(--border);text-transform:uppercase;letter-spacing:.05em}
+.cal-tabla th:last-child,.cal-sem{width:92px;background:var(--bg3)}
+.cal-tabla td{border:1px solid var(--border);vertical-align:top;height:104px;padding:6px 7px;font-size:11.5px}
+.cal-dia{cursor:pointer;transition:background .1s;position:relative}
+.cal-dia:hover{background:var(--bg3)}
+.cal-dia.finde{background:rgba(255,255,255,.015)}
+.cal-dia.pasado{opacity:.62}
+.cal-dia.hoy{box-shadow:inset 0 0 0 2px var(--blue)}
+.cal-dia.sel{background:var(--blue-dim)}
+.cal-dia.rojo .cal-saldo{color:var(--red);background:rgba(241,98,98,.12)}
+.cal-num{font-weight:600;font-size:12.5px;margin-bottom:3px;color:var(--text-soft)}
+.cal-dia.hoy .cal-num{color:var(--blue)}
+.cal-in{color:var(--green);font-family:'DM Mono',monospace;font-size:11.5px}
+.cal-out{color:var(--red);font-family:'DM Mono',monospace;font-size:11.5px}
+.cal-real{font-size:9.5px;color:var(--muted);text-transform:uppercase;letter-spacing:.05em}
+.cal-dots{display:flex;gap:3px;margin:4px 0;flex-wrap:wrap}
+.cal-dots i{width:7px;height:7px;border-radius:50%;display:inline-block}
+.cal-saldo{position:absolute;bottom:5px;right:6px;left:6px;text-align:right;font-family:'DM Mono',monospace;font-size:11px;color:var(--text);font-weight:500;border-radius:4px;padding:1px 3px}
+.cal-sem{font-size:11px}
+.cal-vacio{background:rgba(0,0,0,.12)}
+.cal-ley{display:flex;gap:14px;flex-wrap:wrap;font-size:11.5px;color:var(--muted);margin:10px 2px}
+.cal-ley i{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:5px}
+.cal-det-h{display:flex;gap:14px;align-items:center;padding:12px 18px;border-bottom:1px solid var(--border);font-size:13px;flex-wrap:wrap}
+.cal-det-h .btn{margin-left:auto}
+.cal-det{width:100%;border-collapse:collapse;font-size:12.5px}
+.cal-det td{padding:7px 12px;border-top:1px solid var(--border)}
+.cal-grp{padding:8px 0;border-bottom:1px solid var(--border)}
+.cal-grp-h{display:flex;justify-content:space-between;font-size:13px;font-weight:600;margin-bottom:4px}
+.cal-grp-h i{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:7px}
+.cal-it{display:flex;justify-content:space-between;gap:12px;font-size:12.5px;padding:4px 0 4px 16px}
+.cal-it small{display:block;color:var(--muted);font-size:11px}
+.cal-tag{font-size:10px;color:var(--orange);background:rgba(251,191,36,.12);border-radius:8px;padding:1px 6px}
+.cal-ctab{width:100%;border-collapse:collapse;font-size:12.5px}
+.cal-ctab th{font-size:11px;color:var(--muted);font-weight:500;text-align:left;padding:8px 10px;border-bottom:1px solid var(--border);background:var(--bg3)}
+.cal-ctab td{padding:6px 10px;border-bottom:1px solid var(--border);vertical-align:middle}
+.cal-ctab input[type=text],.cal-ctab input[type=number],.cal-ctab select{background:var(--bg3);border:1px solid var(--border);border-radius:6px;color:var(--text);padding:5px 8px;font-size:12.5px;font-family:inherit}
+.cal-ctab input[type=text]{width:100%;min-width:200px}
+.cal-ctab tr.off td{opacity:.45}
 </style>
 </head>
 <body>
@@ -126,6 +171,7 @@
 
   <div class="tabs">
     <button class="tab active" data-t="cuentas" onclick="cambiarTab('cuentas',this)">Cuentas</button>
+    <button class="tab" data-t="calendario" onclick="cambiarTab('calendario',this)">📆 Calendario</button>
     <button class="tab" data-t="movimientos" onclick="cambiarTab('movimientos',this)">Movimientos</button>
     <button class="tab" data-t="cheques" onclick="cambiarTab('cheques',this)">Cheques</button>
     <button class="tab" data-t="flujo" onclick="cambiarTab('flujo',this)">Flujo proyectado</button>
@@ -731,6 +777,7 @@ function cambiarTab(tab,btn){
   const selEstado=document.getElementById('sel-estado-cheque');
   if(selEstado) selEstado.style.display=tab==='cheques'?'':'none';
   if(tab==='cuentas') cargarCuentas();
+  else if(tab==='calendario') cargarCalendario();
   else if(tab==='movimientos') cargarMovimientos();
   else if(tab==='cheques') cargarCheques();
   else if(tab==='flujo') cargarFlujo();
@@ -743,6 +790,7 @@ function cambiarTab(tab,btn){
 
 async function cargarTodo(){
   if(tabActual==='cuentas') await cargarCuentas();
+  else if(tabActual==='calendario') await cargarCalendario();
   else if(tabActual==='movimientos') await Promise.all([cargarKpis(),cargarMovimientos()]);
   else if(tabActual==='cheques') cargarCheques();
   else if(tabActual==='flujo') cargarFlujo();
@@ -936,7 +984,7 @@ function mostrarImportar(){
           ondrop="handleDrop(event,'cheques')">
           <svg fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M7 16a4 4 0 01-.88-7.903A5 5 0 1115.9 6L16 6a5 5 0 011 9.9M15 13l-3-3m0 0l-3 3m3-3v12"/></svg>
           <h3>Subir listado de cheques</h3>
-          <p>Formato Galicia: listadoChequesEmitidos*.xlsx<br>Columnas: N° cheque, Emitido a, Importe, Fecha pago</p>
+          <p>Galicia: cheques emitidos o <b>ListadoChequesRecibidos</b> (se reconoce solo)<br>También el <b>resumen del fondo FIMA</b> (resultados_por_info_completa)</p>
         </div>
         <input type="file" id="file-cheques" accept=".xlsx,.xls" style="display:none" onchange="leerExcel(this,'cheques')">
         <div style="margin-top:10px">
@@ -971,8 +1019,11 @@ function procesarArchivo(file, tipo){
   reader.onload=e=>{
     const data=new Uint8Array(e.target.result);
     const wb=XLSX.read(data,{type:'array',cellDates:true});
+    if(wb.SheetNames.includes('resultados_por_realizado')) return procesarFCIGalicia(wb, file.name);
     const ws=wb.Sheets[wb.SheetNames[0]];
     const json=XLSX.utils.sheet_to_json(ws,{header:1,defval:null,raw:true});
+    window._impRecibidos=false;
+    if(JSON.stringify(json.slice(0,3)).includes('Recibido de')) return procesarChequesRecibidos(json);
     if(tipo==='extracto') procesarExtracto(json);
     else procesarCheques(json);
   };
@@ -1121,7 +1172,7 @@ function mostrarPreview(){
     </table></div></div>`;
   } else {
     html+=`<div class="panel"><div style="overflow-x:auto" class="preview-table"><table>
-      <thead><tr><th></th><th>N° Cheque</th><th>Emitido a</th><th>Monto</th><th>Vencimiento</th><th>Estado</th></tr></thead>
+      <thead><tr><th></th><th>N° Cheque</th><th>${window._impRecibidos?'Librador (cliente)':'Emitido a'}</th><th>Monto</th><th>Vencimiento</th><th>Estado</th></tr></thead>
       <tbody>${previewData.map(r=>`<tr class="${r._dup?'preview-row-dup':'preview-row-ok'}">
         <td>${r._dup?'<span class="badge-dup">DUP</span>':'<span class="badge-nuevo">NUEVO</span>'}</td>
         <td class="mono">${r.numero}</td>
@@ -1147,6 +1198,7 @@ async function confirmarImport(){
   let actualizados=0;
   if(tipoImport==='extracto'){
     try{ if(nuevos.length) await CajaAPI.registrarMovimientos(nuevos); await aplicarSaldoExtracto(); }catch(e){error=e;}
+    if(!error){ try{ const {data:nPl}=await db.rpc('conciliar_planes_afip'); if(nPl) toast(`${nPl} cuota(s) de planes AFIP quedaron marcadas como pagadas con el extracto.`,'info'); }catch(e){} }
   } else {
     try{
       if(nuevos.length) await EgresosAPI.crearCheques(nuevos);
@@ -1972,9 +2024,11 @@ async function cargarFCI(){
   const data=fciData;
   const rows=data||[];
 
-  const depositos=rows.filter(r=>r.tipo==='deposito').reduce((s,r)=>s+Number(r.monto||0),0);
-  const rescates=rows.filter(r=>r.tipo==='rescate').reduce((s,r)=>s+Number(r.monto||0),0);
-  const saldo=depositos-rescates;
+  const esRend=r=>/^Rendimiento acumulado/.test(r.observaciones||'');
+  const depositos=rows.filter(r=>r.tipo==='deposito'&&!esRend(r)).reduce((s,r)=>s+Number(r.monto||0),0);
+  const rescates=rows.filter(r=>r.tipo==='rescate'&&!esRend(r)).reduce((s,r)=>s+Number(r.monto||0),0);
+  const rendimiento=rows.filter(esRend).reduce((s,r)=>s+(r.tipo==='rescate'?-1:1)*Number(r.monto||0),0);
+  const saldo=depositos-rescates+rendimiento;
 
   // Saldo por fondo
   const porFondo={};
@@ -1987,8 +2041,8 @@ async function cargarFCI(){
   document.getElementById('kpis').innerHTML=`
     <div class="kpi-card green"><div class="kpi-label">Total depositado</div><div class="kpi-value" style="font-size:16px">${fmt(depositos)}</div></div>
     <div class="kpi-card orange"><div class="kpi-label">Total rescatado</div><div class="kpi-value" style="font-size:16px">${fmt(rescates)}</div></div>
-    <div class="kpi-card blue"><div class="kpi-label">Saldo invertido actual</div><div class="kpi-value" style="color:var(--blue);font-size:16px">${fmt(saldo)}</div></div>
-    <div class="kpi-card teal"><div class="kpi-label">Movimientos</div><div class="kpi-value">${rows.length}</div></div>`;
+    <div class="kpi-card blue"><div class="kpi-label">Valor actual del FCI</div><div class="kpi-value" style="color:var(--blue);font-size:16px">${fmt(saldo)}</div></div>
+    <div class="kpi-card teal"><div class="kpi-label">Rendimiento acumulado</div><div class="kpi-value" style="font-size:16px">${fmt(rendimiento)}</div><div style="font-size:11px;color:var(--muted);margin-top:4px">${rows.length} movimientos · se actualiza subiendo el resumen del fondo en Importar banco</div></div>`;
 
   const fondoCards=Object.entries(porFondo).map(([fondo,v])=>{
     const s=v.dep-v.res;
@@ -2013,8 +2067,8 @@ async function cargarFCI(){
           <td style="font-size:12px">${r.empresas?.nombre||'—'}</td>
           <td class="mono">${fmtF(r.fecha)}</td>
           <td>
-            <span style="font-size:11px;padding:3px 10px;border-radius:20px;font-weight:500;background:${r.tipo==='deposito'?'rgba(16,185,129,0.15)':'rgba(245,158,11,0.15)'};color:${r.tipo==='deposito'?'var(--green)':'var(--orange)'}">
-              ${r.tipo==='deposito'?'Deposito':'Rescate'}
+            <span style="font-size:11px;padding:3px 10px;border-radius:20px;font-weight:500;background:${esRend(r)?'rgba(79,142,247,0.15)':r.tipo==='deposito'?'rgba(16,185,129,0.15)':'rgba(245,158,11,0.15)'};color:${esRend(r)?'var(--blue)':r.tipo==='deposito'?'var(--green)':'var(--orange)'}">
+              ${esRend(r)?'Rendimiento':r.tipo==='deposito'?'Deposito':'Rescate'}
             </span>
           </td>
           <td style="font-weight:500">${r.fondo||'—'}</td>
@@ -2204,6 +2258,316 @@ async function sugerirFechaCheque(monto,empId){
     for(let i=1;i<=60;i++){ if(dias.slice(i,i+15).every(x=>x.s-monto>=minimo)) return {fecha:dias[i].d,nota:sinSaldo?'Ojo: hay cuentas sin saldo real cargado.':''}; }
     return {fecha:sumarDias(h,60),nota:'No hay una fecha que deje el saldo sobre el mínimo: revisá antes de emitir.'};
   }catch(e){ return null; }
+}
+
+
+
+// ══════════════════════════════════════════════════════════════
+// CALENDARIO DE PLATA (qué entra, qué sale y cuánto queda cada día)
+// ══════════════════════════════════════════════════════════════
+let _calMes = null, _calD = null, _calSel = null, _calReal = {}, _calCobr = true, _calProvSF = false, _calVenc = false, _calVencNo = 0;
+const calM = n => { const a = Math.abs(n); const t = a >= 1e9 ? (a/1e9).toFixed(2).replace('.',',') + ' mil M' : a >= 1e6 ? (a/1e6).toFixed(1).replace('.',',') + ' M' : a >= 1e3 ? Math.round(a/1e3) + ' mil' : Math.round(a).toString(); return (n < 0 ? '−' : '') + '$ ' + t; };
+const CAL_COL = { cobranzas:'#00a888', cartera:'#00a888', remitos:'#00a888', presupuestos:'#00a888', cheques:'#e76624', proveedores:'#f59e0b', sueldos:'#a78bfa', cargas:'#c084fc', impuestos:'#f16262', planes:'#f16262', gastos:'#60a5fa' };
+
+async function cargarCalendario(forzar){
+  document.getElementById('kpis').innerHTML = '';
+  const cont = document.getElementById('contenido');
+  if (!_calMes) _calMes = hoy().slice(0,7);
+  if (!_calD || forzar) { cont.innerHTML = '<div class="spinner-wrap"><div class="spinner"></div>Armando el calendario…</div>'; _calD = await FlujoMotor.traer(); }
+  // Lo que realmente pasó en el banco los días ya vividos del mes
+  const ini = _calMes + '-01', fin = new Date(Number(_calMes.slice(0,4)), Number(_calMes.slice(5)), 0, 12).toISOString().slice(0,10);
+  _calReal = {};
+  if (ini <= hoy()) {
+    const cuentas = (_calD.saldos || []).reduce((m, c) => (m[c.numero] = c.empresa_id, m), {});
+    const movs = await traerTodo(db.from('caja_movimientos').select('fecha,tipo,monto,origen,empresa_id').gte('fecha', ini).lte('fecha', fin < hoy() ? fin : hoy()).order('id'));
+    const emp = document.getElementById('sel-empresa').value;
+    movs.forEach(m => {
+      const e = cuentas[m.origen] || m.empresa_id; if (emp && e !== emp) return;
+      if (m.origen === 'banco') return;
+      const r = _calReal[m.fecha] = _calReal[m.fecha] || { ent: 0, sal: 0 };
+      if (m.tipo === 'ingreso') r.ent += Math.abs(Number(m.monto)); else r.sal += Math.abs(Number(m.monto));
+    });
+  }
+  renderCalendario();
+}
+
+function calEventos(hasta){
+  const emp = document.getElementById('sel-empresa').value;
+  let ev = FlujoMotor.eventos(_calD, { remitos: _calCobr, provSinFecha: _calProvSF }, emp, hasta);
+  if (!_calCobr) ev = ev.filter(e => !['cobranzas','remitos','presupuestos'].includes(e.cat));
+  _calVencNo = 0;
+  if (!_calVenc) ev = ev.filter(e => { if (e.atrasado && e.monto > 0) { _calVencNo += e.monto; return false; } return true; });
+  return ev;
+}
+
+function renderCalendario(){
+  const emp = document.getElementById('sel-empresa').value;
+  const h = hoy();
+  const y = Number(_calMes.slice(0,4)), mo = Number(_calMes.slice(5)) - 1;
+  const ini = `${_calMes}-01`, ultimo = new Date(y, mo + 1, 0).getDate(), fin = `${_calMes}-${String(ultimo).padStart(2,'0')}`;
+  const ev = calEventos(fin < h ? h : fin);
+  const si = FlujoMotor.saldoInicial(_calD, emp);
+  // saldo día a día desde hoy hasta fin de mes
+  const porDia = {}; ev.forEach(e => { (porDia[e.fecha] = porDia[e.fecha] || []).push(e); });
+  const saldoDia = {}; let s = si.total, minS = Infinity, minF = h;
+  for (let f = h; f <= fin; f = FlujoMotor.dia(f, 1)) { (porDia[f] || []).forEach(e => s += e.monto); saldoDia[f] = s; if (f >= ini && s < minS) { minS = s; minF = f; } }
+  if (minS === Infinity) minS = si.total;
+  const enMes = ev.filter(e => e.fecha >= (ini > h ? ini : h) && e.fecha <= fin);
+  const entra = enMes.filter(e => e.monto > 0).reduce((a, e) => a + e.monto, 0), sale = enMes.filter(e => e.monto < 0).reduce((a, e) => a - e.monto, 0);
+  const saldoFin = fin >= h ? saldoDia[fin] : null;
+  const nombreMes = new Date(y, mo, 15).toLocaleDateString('es-AR', { month: 'long', year: 'numeric' });
+  document.getElementById('kpis').innerHTML = `
+    <div class="kpi-card blue"><div class="kpi-label">Plata hoy</div><div class="kpi-value">${calM(si.total)}</div><div style="font-size:11px;color:var(--muted);margin-top:4px">bancos ${calM(si.bancos)} · FCI ${calM(si.fci)}</div></div>
+    <div class="kpi-card green"><div class="kpi-label">Entra en ${nombreMes.split(' ')[0]}${ini <= h && fin >= h ? ' (desde hoy)' : ''}</div><div class="kpi-value">${calM(entra)}</div><div style="font-size:11px;color:var(--muted);margin-top:4px">${_calCobr ? 'con cobranzas estimadas' : 'solo cheques en cartera'}${_calVencNo ? ` · vencido sin contar ${calM(_calVencNo)}` : ''}</div></div>
+    <div class="kpi-card red"><div class="kpi-label">Sale en ${nombreMes.split(' ')[0]}${ini <= h && fin >= h ? ' (desde hoy)' : ''}</div><div class="kpi-value">${calM(sale)}</div><div style="font-size:11px;color:var(--muted);margin-top:4px">cheques, proveedores, sueldos, impuestos y fijos</div></div>
+    <div class="kpi-card ${saldoFin != null && saldoFin < si.minimo ? 'red' : 'green'}"><div class="kpi-label">${fin >= h ? 'Saldo a fin de mes' : 'Mes cerrado'}</div><div class="kpi-value">${saldoFin != null ? calM(saldoFin) : '—'}</div><div style="font-size:11px;color:var(--muted);margin-top:4px">${fin >= h ? `punto más bajo ${calM(minS)} el ${fmtF(minF)}` : ''}</div></div>`;
+  // grilla lunes a domingo
+  const primero = new Date(y, mo, 1, 12), off = (primero.getDay() + 6) % 7;
+  let celdas = '', semana = [], filas = '';
+  const totSem = () => { const fs = semana.filter(Boolean); const evs = fs.flatMap(f => f >= h ? (porDia[f] || []) : []); const sa = evs.filter(e => e.monto < 0).reduce((a, e) => a - e.monto, 0), en = evs.filter(e => e.monto > 0).reduce((a, e) => a + e.monto, 0);
+    return `<td class="cal-sem">${en ? `<div class="cal-in">+${calM(en).replace('$ ','')}</div>` : ''}${sa ? `<div class="cal-out">−${calM(sa).replace('$ ','')}</div>` : ''}</td>`; };
+  for (let i = 0; i < off; i++) semana.push(null);
+  for (let d = 1; d <= ultimo; d++) { semana.push(`${_calMes}-${String(d).padStart(2,'0')}`); if (semana.length === 7) { filas += '<tr>' + semana.map(calCelda.bind(null, porDia, saldoDia, si.minimo)).join('') + totSem() + '</tr>'; semana = []; } }
+  if (semana.length) { while (semana.length < 7) semana.push(null); filas += '<tr>' + semana.map(calCelda.bind(null, porDia, saldoDia, si.minimo)).join('') + totSem() + '</tr>'; }
+  document.getElementById('contenido').innerHTML = `
+    <div class="cal-bar">
+      <button class="btn btn-ghost btn-sm" onclick="calMover(-1)">◀</button>
+      <span style="font-size:15px;font-weight:600;text-transform:capitalize;min-width:150px;text-align:center">${nombreMes}</span>
+      <button class="btn btn-ghost btn-sm" onclick="calMover(1)">▶</button>
+      <button class="btn btn-ghost btn-sm" onclick="_calMes=hoy().slice(0,7);_calSel=hoy();cargarCalendario()">Hoy</button>
+      <label class="cal-chk"><input type="checkbox" ${_calCobr ? 'checked' : ''} onchange="_calCobr=this.checked;renderCalendario()"> Contar cobranzas estimadas</label>
+      <label class="cal-chk" title="Facturas que ya vencieron y no se cobraron: si lo tildás, se cuentan como cobradas hoy"><input type="checkbox" ${_calVenc ? 'checked' : ''} onchange="_calVenc=this.checked;renderCalendario()"> Contar facturas vencidas (hoy)</label>
+      <label class="cal-chk"><input type="checkbox" ${_calProvSF ? 'checked' : ''} onchange="_calProvSF=this.checked;renderCalendario()"> Proveedores sin fecha programada</label>
+      <span style="flex:1"></span>
+      <button class="btn btn-ghost btn-sm" onclick="cargarCalendario(true)">↻ Actualizar</button>
+    </div>
+    ${si.sinSaldo ? `<div class="cal-aviso">⚠ ${si.sinSaldo} cuenta(s) sin saldo real cargado: el saldo de cada día puede estar corrido.</div>` : ''}
+    <div class="cal-wrap"><table class="cal-tabla"><thead><tr>${['Lun','Mar','Mié','Jue','Vie','Sáb','Dom'].map(d => `<th>${d}</th>`).join('')}<th>Semana</th></tr></thead><tbody>${filas}</tbody></table></div>
+    <div class="cal-ley">${Object.entries({ cheques:'Cheques', proveedores:'Proveedores', sueldos:'Sueldos', cargas:'Cargas', impuestos:'Impuestos y AFIP', gastos:'Gastos fijos', cobranzas:'Entra' }).map(([k,l]) => `<span><i style="background:${CAL_COL[k]}"></i>${l}</span>`).join('')}<span style="margin-left:auto">Días pasados: lo que pasó en el banco · Hoy en adelante: proyectado</span></div>
+    <div id="cal-det"></div>
+    <div class="panel" style="margin-top:16px"><div style="padding:14px 18px;border-bottom:1px solid var(--border);display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap">
+      <div><div style="font-weight:600;font-size:14px">Gastos fijos del mes</div><div style="font-size:12px;color:var(--muted)">Los que dicen <b>promedio</b> se recalculan solos con los 2 meses anteriores (sueldos, impuestos o extracto). Corregí el día y queda para todos los meses.</div></div>
+      <button class="btn btn-primary btn-sm" onclick="calCompNuevo()">+ Agregar gasto fijo</button></div>
+      <div id="cal-comp"></div></div>`;
+  if (_calSel && _calSel >= ini && _calSel <= fin) calVerDia(_calSel);
+  renderCompromisos();
+}
+
+function calCelda(porDia, saldoDia, minimo, f){
+  if (!f) return '<td class="cal-vacio"></td>';
+  const h = hoy(), d = Number(f.slice(8)), dow = new Date(f + 'T12:00:00').getDay();
+  const cls = ['cal-dia']; if (f === h) cls.push('hoy'); if (f < h) cls.push('pasado'); if (dow === 0 || dow === 6) cls.push('finde'); if (f === _calSel) cls.push('sel');
+  let cuerpo = '';
+  if (f < h) {
+    const r = _calReal[f];
+    cuerpo = r ? `${r.ent ? `<div class="cal-in">+${calM(r.ent).replace('$ ','')}</div>` : ''}${r.sal ? `<div class="cal-out">−${calM(r.sal).replace('$ ','')}</div>` : ''}<div class="cal-real">real</div>` : '';
+  } else {
+    const evs = porDia[f] || [];
+    const en = evs.filter(e => e.monto > 0).reduce((a, e) => a + e.monto, 0), sa = evs.filter(e => e.monto < 0).reduce((a, e) => a - e.monto, 0);
+    const cats = [...new Set(evs.map(e => e.cat))];
+    const s = saldoDia[f];
+    if (s < minimo || s < 0) cls.push('rojo');
+    cuerpo = `${en ? `<div class="cal-in">+${calM(en).replace('$ ','')}</div>` : ''}${sa ? `<div class="cal-out">−${calM(sa).replace('$ ','')}</div>` : ''}
+      <div class="cal-dots">${cats.map(c => `<i style="background:${CAL_COL[c] || '#5a6278'}" title="${FlujoMotor.CATS[c]?.label || c}"></i>`).join('')}</div>
+      ${s != null ? `<div class="cal-saldo">${calM(s)}</div>` : ''}`;
+  }
+  return `<td class="${cls.join(' ')}" onclick="calVerDia('${f}')"><div class="cal-num">${d}</div>${cuerpo}</td>`;
+}
+
+function calMover(n){ const d = new Date(_calMes + '-15T12:00:00'); d.setMonth(d.getMonth() + n); _calMes = d.toISOString().slice(0,7); _calSel = null; cargarCalendario(); }
+
+async function calVerDia(f){
+  _calSel = f;
+  document.querySelectorAll('.cal-dia.sel').forEach(x => x.classList.remove('sel'));
+  const el = document.getElementById('cal-det'); if (!el) return;
+  const h = hoy(), emp = document.getElementById('sel-empresa').value;
+  let html = '';
+  if (f < h) {
+    const movs = await traerTodo(db.from('caja_movimientos').select('id,fecha,tipo,monto,descripcion,origen,empresa_id').eq('fecha', f).order('id'));
+    const cuentas = (_calD.saldos || []).reduce((m, c) => (m[c.numero] = c.empresa_id, m), {});
+    const rows = movs.filter(m => m.origen !== 'banco' && (!emp || (cuentas[m.origen] || m.empresa_id) === emp)).sort((a, b) => Math.abs(b.monto) - Math.abs(a.monto));
+    html = rows.length ? `<table class="cal-det"><tbody>${rows.slice(0, 150).map(m => `<tr><td style="color:var(--muted);font-size:11px">${escC(m.origen)}</td><td>${escC(m.descripcion || '')}</td><td class="mono" style="text-align:right;color:${m.tipo === 'ingreso' ? 'var(--green)' : 'var(--red)'}">${m.tipo === 'ingreso' ? '+' : '−'}${fmt(Math.abs(m.monto))}</td></tr>`).join('')}</tbody></table>${rows.length > 150 ? `<div style="font-size:12px;color:var(--muted);padding:8px">Mostrando 150 de ${rows.length}.</div>` : ''}`
+      : '<div style="padding:16px;color:var(--muted)">Sin movimientos importados ese día.</div>';
+    el.innerHTML = `<div class="panel" style="margin-top:14px"><div class="cal-det-h"><b style="text-transform:capitalize">${new Date(f+'T12:00:00').toLocaleDateString('es-AR',{weekday:'long',day:'numeric',month:'long'})}</b><span>lo que pasó en el banco</span><button class="btn btn-ghost btn-sm" onclick="_calSel=null;document.getElementById('cal-det').innerHTML=''">Cerrar</button></div>${html}</div>`;
+  } else {
+    const ev = calEventos(f).filter(e => e.fecha === f);
+    const grupos = {}; ev.forEach(e => (grupos[e.cat] = grupos[e.cat] || []).push(e));
+    html = Object.keys(grupos).length ? Object.entries(grupos).sort((a, b) => a[1].reduce((s, e) => s + e.monto, 0) - b[1].reduce((s, e) => s + e.monto, 0)).map(([c, it]) => `
+      <div class="cal-grp"><div class="cal-grp-h"><span><i style="background:${CAL_COL[c] || '#5a6278'}"></i>${FlujoMotor.CATS[c]?.label || c} · ${it.length}</span><b class="mono" style="color:${it[0].monto > 0 ? 'var(--green)' : 'var(--red)'}">${it[0].monto > 0 ? '+' : '−'}${fmt(Math.abs(it.reduce((s, e) => s + e.monto, 0)))}</b></div>
+      ${it.sort((a, b) => Math.abs(b.monto) - Math.abs(a.monto)).slice(0, 80).map(e => `<div class="cal-it"><span>${escC(e.desc)}${e.atrasado ? ' <span class="cal-tag">atrasado</span>' : ''}<small>${escC(e.sub || '')}</small></span><span class="mono">${fmt(Math.abs(e.monto))}</span></div>`).join('')}
+      ${it.length > 80 ? `<div style="font-size:12px;color:var(--muted);padding:6px 0">y ${it.length - 80} más…</div>` : ''}</div>`).join('')
+      : '<div style="padding:16px;color:var(--muted)">No hay nada previsto para este día.</div>';
+    const net = ev.reduce((s, e) => s + e.monto, 0);
+    el.innerHTML = `<div class="panel" style="margin-top:14px"><div class="cal-det-h"><b style="text-transform:capitalize">${new Date(f+'T12:00:00').toLocaleDateString('es-AR',{weekday:'long',day:'numeric',month:'long'})}</b><span>neto del día <b class="mono" style="color:${net < 0 ? 'var(--red)' : 'var(--green)'}">${net < 0 ? '−' : '+'}${fmt(Math.abs(net))}</b></span>${f === h && ev.some(e => e.atrasado) ? '<span style="color:var(--orange)">Hoy incluye lo atrasado</span>' : ''}<button class="btn btn-ghost btn-sm" onclick="_calSel=null;document.getElementById('cal-det').innerHTML=''">Cerrar</button></div><div style="padding:6px 18px 14px">${html}</div></div>`;
+  }
+  const td = [...document.querySelectorAll('.cal-dia')].find(x => x.getAttribute('onclick') === `calVerDia('${f}')`); if (td) td.classList.add('sel');
+}
+
+// ── Gastos fijos (compromisos) ──
+function renderCompromisos(){
+  const el = document.getElementById('cal-comp'); if (!el) return;
+  const emp = document.getElementById('sel-empresa').value;
+  const rows = _calD.comp.filter(c => !emp || c.empresa_id === emp).sort((a, b) => (a.empresa_id > b.empresa_id ? 1 : a.empresa_id < b.empresa_id ? -1 : 0) || a.dia_mes - b.dia_mes);
+  const tot = rows.filter(c => c.activo !== false).reduce((s, c) => s + Number(c.monto_calculado || 0), 0);
+  const fuente = { sueldos: 'Sueldos', impuestos: 'Impuestos pagados', impuestos_varios: 'Sindicatos', banco: 'Extracto', manual: 'Cargado a mano' };
+  el.innerHTML = `<div style="overflow-x:auto"><table class="cal-ctab"><thead><tr><th>Empresa</th><th>Concepto</th><th>Tipo</th><th title="Cuándo se paga cada mes">Día de pago</th><th style="text-align:right">Monto por mes</th><th>Cómo se calcula</th><th>Frecuencia</th><th>Activo</th><th></th></tr></thead><tbody>
+    ${rows.map(c => `<tr class="${c.activo === false ? 'off' : ''}">
+      <td style="font-size:11.5px;color:var(--muted)">${c.empresa_id.startsWith('a2') ? 'Placemem' : 'Hidromec'}</td>
+      <td><input type="text" value="${escC(c.concepto)}" onchange="calCompGuardar('${c.id}','concepto',this.value)"></td>
+      <td><select onchange="calCompGuardar('${c.id}','categoria',this.value)">${['sueldos','cargas','impuestos','gastos'].map(k => `<option value="${k}" ${k === c.categoria ? 'selected' : ''}>${FlujoMotor.CATS[k].label.split(' (')[0]}</option>`).join('')}</select></td>
+      <td style="white-space:nowrap"><select onchange="calCompGuardar('${c.id}','regla_dia',this.value)">${Object.entries(FlujoMotor.REGLAS).map(([k,l]) => `<option value="${k}" ${k === (c.regla_dia || '') ? 'selected' : ''}>${l}</option>`).join('')}</select>${c.regla_dia ? '' : ` <input type="number" min="1" max="31" value="${c.dia_mes || 1}" style="width:54px" onchange="calCompGuardar('${c.id}','dia_mes',this.value)">`}</td>
+      <td style="text-align:right">${c.monto_auto ? `<b class="mono" title="${escC(c.meses_base || 'sin historial')}">${fmt(c.monto_calculado)}</b>` : `<input type="number" value="${Number(c.monto_manual || 0)}" style="width:120px;text-align:right" onchange="calCompGuardar('${c.id}','monto',this.value)">`}</td>
+      <td style="font-size:11.5px;color:var(--muted)">${c.fuente === 'manual' ? 'Cargado a mano' : `<label class="cal-chk" style="font-size:11.5px"><input type="checkbox" ${c.monto_auto ? 'checked' : ''} onchange="calCompGuardar('${c.id}','monto_auto',this.checked)"> Promedio · ${fuente[c.fuente] || c.fuente}</label>${c.monto_auto && c.meses_base ? `<div>${escC(c.meses_base)}</div>` : ''}`}${c.ajuste_sac ? '<div>Enero y julio: +50 % por aguinaldo</div>' : ''}${c.aguinaldo ? '<div>Junio y diciembre: suma aguinaldo</div>' : ''}</td>
+      <td><select onchange="calCompGuardar('${c.id}','frecuencia',this.value)">${['mensual','bimestral','trimestral','semestral','anual'].map(k => `<option ${k === (c.frecuencia || 'mensual') ? 'selected' : ''}>${k}</option>`).join('')}</select></td>
+      <td><input type="checkbox" ${c.activo !== false ? 'checked' : ''} onchange="calCompGuardar('${c.id}','activo',this.checked)"></td>
+      <td>${c.fuente === 'manual' ? `<button class="btn btn-ghost btn-sm" onclick="calCompBorrar('${c.id}')">✕</button>` : ''}</td>
+    </tr>`).join('')}
+    <tr><td colspan="4" style="text-align:right;color:var(--muted)">Total por mes (activos)</td><td style="text-align:right"><b class="mono">${fmt(tot)}</b></td><td colspan="4"></td></tr>
+  </tbody></table></div>`;
+}
+async function calCompGuardar(id, campo, v){
+  let val = v;
+  if (campo === 'dia_mes') val = Math.min(31, Math.max(1, parseInt(v) || 1));
+  if (campo === 'monto') val = Number(v) || 0;
+  if (campo === 'regla_dia') val = v || null;
+  const { error } = await db.from('gastos_recurrentes').update({ [campo]: val }).eq('id', id);
+  if (error) { toast('Error: ' + error.message, 'error'); return; }
+  const { data } = await db.from('v_compromisos_fijos').select('*').order('orden').order('id');
+  if (data) _calD.comp = data;
+  toast('Guardado.', 'success', 900);
+  renderCalendario();
+}
+async function calCompNuevo(){
+  const emp = document.getElementById('sel-empresa').value || 'a1000000-0000-0000-0000-000000000001';
+  const { error } = await db.from('gastos_recurrentes').insert({ empresa_id: emp, concepto: 'Nuevo gasto fijo', categoria: 'gastos', monto: 0, frecuencia: 'mensual', dia_mes: 10, activo: true, fuente: 'manual', desde: hoy(), orden: 99 });
+  if (error) { toast('Error: ' + error.message, 'error'); return; }
+  const { data } = await db.from('v_compromisos_fijos').select('*').order('orden').order('id');
+  if (data) _calD.comp = data;
+  renderCalendario();
+  toast('Agregado al final de la lista: poné concepto, día y monto.', 'info');
+}
+async function calCompBorrar(id){
+  if (!(await confirmar('¿Borrar este gasto fijo?'))) return;
+  const { error } = await db.from('gastos_recurrentes').delete().eq('id', id);
+  if (error) { toast('Error: ' + error.message, 'error'); return; }
+  _calD.comp = _calD.comp.filter(c => c.id !== id); renderCalendario();
+}
+
+
+// ══════════════════════════════════════════════════════════════
+// IMPORTACIONES EXTRA: cheques recibidos (Galicia) y resumen FCI (FIMA)
+// ══════════════════════════════════════════════════════════════
+const CUIT_EMPRESA = { '30711632499': 'a1000000-0000-0000-0000-000000000001', '30712324933': 'a2000000-0000-0000-0000-000000000002' };
+const impSoloDig = s => String(s ?? '').replace(/\D/g, '');
+const impFecha = v => { if (!v) return null; if (v instanceof Date) return new Date(v.getTime() - v.getTimezoneOffset() * 60000).toISOString().slice(0, 10); const m = String(v).match(/(\d{4})-(\d{2})-(\d{2})/) || String(v).match(/(\d{2})\/(\d{2})\/(\d{4})/); if (!m) return null; return m[1].length === 4 ? `${m[1]}-${m[2]}-${m[3]}` : `${m[3]}-${m[2]}-${m[1]}`; };
+
+// ── Cheques recibidos: listado "ListadoChequesRecibidos" de Galicia ──
+async function procesarChequesRecibidos(json){
+  const hi = json.findIndex(r => (r || []).some(c => String(c || '').includes('Nº de cheque') || String(c || '').includes('N° de cheque')));
+  if (hi < 0) { toast('No reconozco el listado de cheques recibidos.', 'error'); return; }
+  const H = json[hi].map(c => String(c || '').trim());
+  const col = (nombre, desde = 0) => H.findIndex((c, i) => i >= desde && c === nombre);
+  const iNum = col('Nº de cheque') >= 0 ? col('Nº de cheque') : col('N° de cheque');
+  const iPago = col('Fecha de pago'), iEmi = col('Fecha de emisión'), iImp = col('Importe'), iEst = col('Estado'), iBanco = col('Banco emisor'), iId = col('ID del cheque'), iMot = col('Motivo y descripción');
+  const iLibR = col('Razón social'), iLibC = col('CUIT/CUIL/CDI', iLibR), iBenR = col('Razón social', iLibR + 1), iBenC = col('CUIT/CUIL/CDI', iBenR);
+  const estados = { pagado: 'depositado', anulado: 'anulado', rechazado: 'rechazado', endosado: 'endosado', repudiado: 'rechazado', devuelto: 'rechazado' };
+  const { data: cli } = await db.from('clientes').select('id,cuit,nombre,empresa_id');
+  const porCuit = {}; (cli || []).forEach(c => { const k = impSoloDig(c.cuit); if (k) (porCuit[k] = porCuit[k] || []).push(c); });
+  let propios = 0;
+  const filas = json.slice(hi + 1).filter(r => r && r[iNum]).map(r => {
+    const libC = impSoloDig(r[iLibC]), benC = impSoloDig(r[iBenC]);
+    if (CUIT_EMPRESA[libC]) { propios++; return null; }      // cheques propios (de una empresa a la otra o a sí misma)
+    const empresa_id = CUIT_EMPRESA[impSoloDig(r[iNum + 3])] || CUIT_EMPRESA[benC] || document.getElementById('import-empresa-cheques').value;   // 'Recibido de' = la empresa dueña del listado
+    const est = String(r[iEst] || '').trim().toLowerCase();
+    const c = (porCuit[libC] || []).find(x => x.empresa_id === empresa_id) || (porCuit[libC] || [])[0];
+    return { empresa_id, tipo: 'recibido', numero: String(r[iNum]).trim(), banco: String(r[iBanco] || '').trim() || null, titular: String(r[iLibR] || '').trim() || null,
+      monto: Number(r[iImp]) || 0, fecha_emision: impFecha(r[iEmi]), fecha_vencimiento: impFecha(r[iPago]), estado: estados[est] || 'pendiente', cliente_id: c?.id || null,
+      observaciones: [String(r[iMot] || '').trim(), r[iId] ? 'ID ' + String(r[iId]).trim() : ''].filter(Boolean).join(' · ') || null };
+  }).filter(Boolean);
+  if (!filas.length) { toast(propios ? `El listado solo tiene ${propios} cheques propios (entre Hidromec y Placemem): no hay nada para cargar.` : 'El listado no tiene cheques.', 'info'); document.getElementById('preview-area').innerHTML = ''; return; }
+  const { data: exist } = await db.from('cheques').select('id,numero,monto,estado').eq('tipo', 'recibido').in('numero', filas.map(f => f.numero));
+  const ex = {}; (exist || []).forEach(e => ex[e.numero + '|' + Math.round(e.monto)] = e);
+  previewData = filas.map(f => { const e = ex[f.numero + '|' + Math.round(f.monto)]; return { ...f, _dup: !!e, _upd: !!(e && e.estado !== f.estado && f.estado !== 'pendiente'), _id: e?.id }; });
+  tipoImport = 'cheques'; window._impRecibidos = true;
+  mostrarPreview();
+  if (propios) document.querySelector('#preview-area .import-summary')?.insertAdjacentHTML('beforeend', `<span style="color:var(--muted)">${propios} cheques propios omitidos</span>`);
+}
+
+// ── Resumen del FCI: archivo "resultados_por_info_completa" de Galicia (fondos FIMA) ──
+let _fciImp = null;
+function procesarFCIGalicia(wb, nombreArchivo){
+  const hoja = n => XLSX.utils.sheet_to_json(wb.Sheets[n], { defval: null, raw: true, cellDates: true });
+  const real = hoja('resultados_por_realizado'), fin = wb.Sheets['resultados_por_lotes_finales'] ? hoja('resultados_por_lotes_finales') : [];
+  const NOM = { BCMMA: 'FIMA Money Market A', BCAHA: 'FIMA Ahorro Corto Plazo A' };
+  const nombre = (t, d) => NOM[t] || ('FIMA ' + (d || t));
+  const flujos = {}, ultPrecio = {};
+  real.forEach(r => {
+    const q = Number(r.Cantidad) || 0, t = r.Ticker;
+    const kc = 'd|' + r['Operacion Compra']; flujos[kc] = flujos[kc] || { tipo: 'deposito', fecha: impFecha(r.FechaCompra), fondo: nombre(t, r.Descripcion), op: String(r['Operacion Compra'] || '').replace(/\D/g, ''), cp: 0, precio: Number(r['Precio Compra']) };
+    flujos[kc].cp += q;
+    if (r['Operacion Venta']) {
+      const kv = 'r|' + r['Operacion Venta'] + '|' + t; flujos[kv] = flujos[kv] || { tipo: 'rescate', fecha: impFecha(r.Fecha), fondo: nombre(t, r.Descripcion), op: String(r['Operacion Venta']).replace(/\D/g, ''), cp: 0, precio: Number(r.PrecioVenta) };
+      flujos[kv].cp += q;
+      const f = impFecha(r.Fecha); if (!ultPrecio[t] || f >= ultPrecio[t].fecha) ultPrecio[t] = { fecha: f, precio: Number(r.PrecioVenta) };
+    }
+  });
+  const pos = {}; fin.forEach(r => { pos[r.Ticker] = (pos[r.Ticker] || 0) + (Number(r.Cantidad) || 0); });
+  const tenencia = Object.entries(pos).map(([t, cp]) => ({ ticker: t, fondo: nombre(t), cp, precio: ultPrecio[t]?.precio || Number(fin.find(x => x.Ticker === t)?.['Precio Compra']) || 0, fecha: ultPrecio[t]?.fecha || hoy() }));
+  const empresa = /PLACEMEM/i.test(nombreArchivo || '') ? 'a2000000-0000-0000-0000-000000000002' : 'a1000000-0000-0000-0000-000000000001';
+  _fciImp = { flujos: Object.values(flujos).map(f => ({ ...f, monto: Math.round(f.cp * f.precio * 100) / 100, obs: `Liq. ${f.op} · ${Math.round(f.cp * 100) / 100} cp a ${f.precio}` })).sort((a, b) => a.fecha.localeCompare(b.fecha)), tenencia, empresa };
+  renderFCIImp();
+}
+async function renderFCIImp(){
+  const d = _fciImp; const emp = document.getElementById('fci-imp-emp')?.value || d.empresa; d.empresa = emp;
+  const { data: ex } = await db.from('caja_fci').select('id,tipo,fondo,fecha,monto,observaciones').eq('empresa_id', emp);
+  const yaOps = new Set((ex || []).map(e => (e.observaciones || '').match(/^Liq\. (\d+)/)?.[1] + '|' + e.tipo));
+  d.nuevos = d.flujos.filter(f => !yaOps.has(f.op + '|' + f.tipo));
+  d.manuales = (ex || []).filter(e => !/^Liq\. \d+/.test(e.observaciones || '') && !/^Rendimiento acumulado/.test(e.observaciones || ''));
+  const valor = d.tenencia.reduce((s, t) => s + t.cp * t.precio, 0);
+  const dep = d.flujos.filter(f => f.tipo === 'deposito').reduce((s, f) => s + f.monto, 0), res = d.flujos.filter(f => f.tipo === 'rescate').reduce((s, f) => s + f.monto, 0);
+  d.valor = valor; d.neto = dep - res;
+  document.getElementById('preview-area').innerHTML = `
+    <div class="import-summary" style="flex-wrap:wrap">
+      <span>📈 Resumen de fondos FIMA</span>
+      <select id="fci-imp-emp" onchange="renderFCIImp()" style="padding:6px 10px;background:var(--bg3);border:1px solid var(--border);border-radius:8px;color:var(--text)"><option value="a1000000-0000-0000-0000-000000000001" ${emp.startsWith('a1') ? 'selected' : ''}>Hidromec</option><option value="a2000000-0000-0000-0000-000000000002" ${emp.startsWith('a2') ? 'selected' : ''}>Placemem</option></select>
+      <span>${d.flujos.length} suscripciones y rescates · <span style="color:var(--green)">${d.nuevos.length} nuevos</span></span>
+      <span>Tenencia hoy: <strong>${fmt(valor)}</strong></span>
+      <span style="color:var(--muted)">rendimiento acumulado ${fmt(valor - d.neto)}</span>
+    </div>
+    <div class="panel" style="padding:14px 18px;font-size:13px;line-height:1.6">
+      ${d.tenencia.map(t => `<div><b>${escC(t.fondo)}</b>: ${t.cp.toLocaleString('es-AR', { maximumFractionDigits: 2 })} cuotapartes × ${t.precio} (valor del ${fmtF(t.fecha)}) = <b class="mono">${fmt(t.cp * t.precio)}</b></div>`).join('') || '<div>Sin tenencia al cierre del resumen.</div>'}
+      <div style="margin-top:8px;color:var(--muted)">Se cargan los movimientos nuevos y un ajuste de <b>rendimiento acumulado</b> para que el saldo del FCI en el ERP sea igual a la tenencia del resumen. Si volvés a subir un resumen más nuevo, solo agrega lo que falta y recalcula el rendimiento.</div>
+      ${d.manuales.length ? `<label class="cal-chk" style="margin-top:10px;color:var(--orange)"><input type="checkbox" id="fci-imp-borrar" checked> Borrar los ${d.manuales.length} movimientos cargados a mano antes (${escC([...new Set(d.manuales.map(m => m.fondo))].join(', '))}): el resumen ya los incluye y quedarían duplicados</label>` : ''}
+      <div style="margin-top:12px"><button class="btn btn-success" onclick="confirmarFCIImp()">Cargar resumen</button></div>
+    </div>`;
+}
+async function confirmarFCIImp(){
+  const d = _fciImp, emp = d.empresa;
+  const btn = document.querySelector('#preview-area .btn-success'); if (btn) { btn.disabled = true; btn.textContent = 'Cargando…'; }
+  try {
+    if (document.getElementById('fci-imp-borrar')?.checked && d.manuales.length) {
+      const ids = d.manuales.map(m => m.id);
+      const { error } = await db.from('caja_fci').delete().in('id', ids); if (error) throw error;
+    }
+    if (d.nuevos.length) {
+      const filas = d.nuevos.map(f => ({ empresa_id: emp, tipo: f.tipo, fondo: f.fondo, fecha: f.fecha, monto: f.monto, observaciones: f.obs }));
+      for (let i = 0; i < filas.length; i += 200) { const { error } = await db.from('caja_fci').insert(filas.slice(i, i + 200)); if (error) throw error; }
+    }
+    // Ajuste de rendimiento: saldo del ERP = tenencia del resumen
+    const { data: rend } = await db.from('caja_fci').select('id').eq('empresa_id', emp).like('observaciones', 'Rendimiento acumulado%');
+    if (rend && rend.length) { const { error } = await db.from('caja_fci').delete().in('id', rend.map(r => r.id)); if (error) throw error; }
+    const { data: todos } = await db.from('caja_fci').select('tipo,monto').eq('empresa_id', emp).like('fondo', 'FIMA%');
+    const neto = (todos || []).reduce((s, r) => s + (r.tipo === 'rescate' ? -1 : 1) * Number(r.monto), 0);
+    const ajuste = Math.round((d.valor - neto) * 100) / 100;
+    const t0 = d.tenencia[0];
+    if (Math.abs(ajuste) >= 1) {
+      const { error } = await db.from('caja_fci').insert({ empresa_id: emp, tipo: ajuste >= 0 ? 'deposito' : 'rescate', fondo: t0?.fondo || 'FIMA', fecha: t0?.fecha || hoy(), monto: Math.abs(ajuste),
+        observaciones: `Rendimiento acumulado: tenencia al ${fmtF(t0?.fecha || hoy())} ${fmt(d.valor)} según resumen` });
+      if (error) throw error;
+    }
+    toast(`Resumen cargado: ${d.nuevos.length} movimientos nuevos. Saldo FCI = ${fmt(d.valor)}.`, 'success');
+    _fciImp = null; document.getElementById('preview-area').innerHTML = '';
+  } catch (e) { toast('No se pudo cargar: ' + (e.message || e), 'error'); if (btn) { btn.disabled = false; btn.textContent = 'Reintentar'; } }
 }
 
 </script>
