@@ -89,6 +89,10 @@
 .pd-foot{padding:14px 24px;border-top:1px solid var(--border);display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;align-items:center;position:sticky;bottom:0;background:var(--bg2)}
 .pd-tot{font-size:13px;color:var(--text-soft)}
 .pd-tot b{font-family:'DM Mono',monospace;color:var(--text)}
+/* Costo de oficina */
+.of-num{text-align:right!important;font-family:'DM Mono',monospace;white-space:nowrap}
+.of-tot td{font-weight:600;background:var(--bg3)}
+.of-nota{font-size:12px;color:var(--muted);line-height:1.6;margin-top:12px}
 /* Frentes */
 .fr-tabla{width:100%;border-collapse:collapse;font-size:12.5px;background:var(--bg2);border:1px solid var(--border);border-radius:12px}
 .fr-tabla th{font-size:11px;color:var(--muted);text-align:left;padding:9px 8px;border-bottom:1px solid var(--border);font-weight:500;background:var(--bg3)}
@@ -139,6 +143,7 @@
     <button class="tab active" data-t="partes" onclick="opTab('partes')">Partes del día</button>
     <button class="tab" data-t="plan" onclick="opTab('plan')">Plan semanal</button>
     <button class="tab" data-t="frentes" onclick="opTab('frentes')">Frentes</button>
+    <button class="tab" data-t="oficina" id="tab-oficina" onclick="opTab('oficina')" style="display:none">Costo de oficina</button>
   </div>
   <div id="op-vista"><div class="spinner-wrap"><div class="spinner"></div>Cargando...</div></div>
 </main>
@@ -180,6 +185,8 @@ async function init(){
   if (!opUsuario) return;
   opFecha = hoy(); opSemana = opLunes(hoy());
   try { const t = localStorage.getItem('op_tab'); if (t) opTabActual = t; } catch(e) {}
+  if (opUsuario.rol === 'admin_general') document.getElementById('tab-oficina').style.display = '';
+  else if (opTabActual === 'oficina') opTabActual = 'partes';
   await opCargarMaestros();
   opTab(opTabActual);
   opTiempoReal();
@@ -206,6 +213,7 @@ function opTab(t){
 function opRender(){
   if (opTabActual === 'plan') return opPlan();
   if (opTabActual === 'frentes') return opFrentesVista();
+  if (opTabActual === 'oficina') return ofVista();
   return opPartesVista();
 }
 
@@ -631,6 +639,43 @@ async function frNuevo(){
   opFrentes.push(data); opFrentesVista();
 }
 
+// ══════════════════════════════════════════════════════════════
+// COSTO DE OFICINA (reparto por incidencia, solo admin general)
+// El cálculo lo hace la función reparto_oficina de la base.
+// ══════════════════════════════════════════════════════════════
+const OF_BASES = { gente: 'gente en obra', compras: 'compras de cada obra', facturacion: 'facturación', comprobantes: 'comprobantes emitidos' };
+let ofMes = null, ofPedido = 0;
+async function ofVista(){
+  if (!ofMes) ofMes = hoy().slice(0, 7);
+  const v = document.getElementById('op-vista');
+  const pedido = ++ofPedido;
+  v.innerHTML = '<div class="spinner-wrap"><div class="spinner"></div>Cargando...</div>';
+  const { data, error } = await db.rpc('reparto_oficina', { p_mes: ofMes + '-01' });
+  if (pedido !== ofPedido || opTabActual !== 'oficina') return;
+  if (error) { v.innerHTML = `<div class="op-libres">No se pudo calcular el costo de oficina: ${opEsc(error.message)}</div>`; return; }
+  const emp = opEmpresaSel();
+  const filas = (data || []).filter(r => !emp || r.empresa_id === emp);
+  const personas = [...new Map((data || []).map(r => [r.persona, r])).values()].sort((a,b) => a.persona.localeCompare(b.persona));
+  const obras = {};
+  filas.forEach(r => {
+    const k = r.empresa_id + '|' + (r.frente_id || r.cliente_id);
+    const o = obras[k] = obras[k] || { obra: r.obra, empresa_id: r.empresa_id, total: 0, por: {} };
+    o.por[r.persona] = Number(r.costo || 0); o.total += Number(r.costo || 0);
+  });
+  const lista = Object.values(obras).sort((a,b) => b.total - a.total);
+  const total = lista.reduce((s,o) => s + o.total, 0);
+  const suma = p => lista.reduce((s,o) => s + (o.por[p] || 0), 0);
+  const base = r => String(r.base_usada || '').split(' + ').map(b => OF_BASES[b] || b).join(' y ');
+  v.innerHTML = `
+    <div class="op-bar"><input type="month" value="${ofMes}" min="2026-11" max="${hoy().slice(0,7)}" onchange="ofMes=this.value||null;ofVista()" style="padding:8px 12px;background:var(--bg2);border:1px solid var(--border);border-radius:8px;color:var(--text);font-size:13px;font-family:inherit"><span style="font-size:12.5px;color:var(--muted)">Se calcula solo con lo que está cargado en el ERP.</span></div>
+    ${lista.length ? `<div style="overflow:auto"><table class="fr-tabla"><thead><tr><th>Obra</th><th>Empresa</th>${personas.map(p => `<th class="of-num">${opEsc(opCorto(p.persona))}</th>`).join('')}<th class="of-num">Total</th><th class="of-num">%</th></tr></thead>
+    <tbody>${lista.map(o => `<tr><td>${opEsc(o.obra)}</td><td>${o.empresa_id.startsWith('a2') ? 'Placemem' : 'Hidromec'}</td>${personas.map(p => `<td class="of-num">${fmt(o.por[p.persona] || 0)}</td>`).join('')}<td class="of-num"><b>${fmt(o.total)}</b></td><td class="of-num">${opNum(total ? 100 * o.total / total : 0)}</td></tr>`).join('')}
+    <tr class="of-tot"><td>Total</td><td></td>${personas.map(p => `<td class="of-num">${fmt(suma(p.persona))}</td>`).join('')}<td class="of-num">${fmt(total)}</td><td class="of-num">${total ? 100 : 0}</td></tr></tbody></table></div>
+    <div class="of-nota">${personas.map(p => `<div><b>${opEsc(opCorto(p.persona))}</b>: repartido según ${opEsc(base(p))}. Costo: ${opEsc(p.origen_costo)}.</div>`).join('')}
+    <div>Compras y gente pasan a su propio criterio cuando al menos el 80 % de las compras tiene obra y el 80 % del personal de convenio está asignado.</div></div>`
+    : '<div class="op-libres">No hay costo de oficina para este mes.</div>'}`;
+}
+
 // ── Tiempo real ──────────────────────────────────────────────
 function opTiempoReal(){
   try {
@@ -643,7 +688,7 @@ function opTiempoReal(){
 function opRefrescar(){
   clearTimeout(window._tOp);
   window._tOp = setTimeout(() => {
-    if (document.querySelector('.modal-overlay.show') || opPintando || opTabActual === 'frentes') return;
+    if (document.querySelector('.modal-overlay.show') || opPintando || opTabActual === 'frentes' || opTabActual === 'oficina') return;
     opRender();
   }, 800);
 }
