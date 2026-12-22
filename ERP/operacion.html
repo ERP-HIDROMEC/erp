@@ -1,0 +1,654 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Hidromec ERP — Operación diaria</title>
+<link rel="stylesheet" href="erp-layout.css">
+<link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@300;400;500;600&family=DM+Mono:wght@400;500&display=swap" rel="stylesheet">
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="erp-utils.js"></script>
+<script src="erp-sidebar.js"></script>
+<style>
+.live{font-size:11px;color:var(--muted);display:flex;align-items:center;gap:6px}
+.live i{width:8px;height:8px;border-radius:50%;background:var(--green);display:inline-block}
+.op-bar{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:16px}
+.op-bar select,.op-bar input[type=text],.op-bar input[type=date]{padding:8px 12px;background:var(--bg2);border:1px solid var(--border);border-radius:8px;color:var(--text);font-size:13px;font-family:inherit}
+.op-bar .sep{flex:1}
+.op-chk{display:flex;align-items:center;gap:6px;font-size:12.5px;color:var(--text-soft);cursor:pointer;text-transform:none;letter-spacing:0;font-weight:500}
+.op-kpis{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin-bottom:18px}
+.op-kpi{background:var(--bg2);border:1px solid var(--border);border-radius:12px;padding:14px 16px}
+.op-kpi b{display:block;font-size:22px;font-family:'DM Mono',monospace;font-weight:500;margin-top:4px}
+.op-kpi span{font-size:11px;color:var(--muted);text-transform:uppercase;letter-spacing:.05em}
+.op-kpi small{display:block;font-size:11.5px;color:var(--muted);margin-top:3px}
+.op-cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(290px,1fr));gap:12px}
+.op-card{background:var(--bg2);border:1px solid var(--border);border-radius:12px;padding:14px 16px;border-left:4px solid var(--c,#5a6278);display:flex;flex-direction:column;gap:8px}
+.op-card h4{font-size:14.5px;font-weight:600;display:flex;justify-content:space-between;gap:8px;align-items:center}
+.op-card .sub{font-size:12px;color:var(--muted)}
+.op-card .gente{font-size:12px;color:var(--text-soft);line-height:1.5}
+.op-card .pie{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-top:auto}
+.op-est{font-size:11px;padding:2px 9px;border-radius:10px;font-weight:600;white-space:nowrap}
+.op-est.falta{background:rgba(241,98,98,.14);color:var(--red)}
+.op-est.borrador{background:rgba(251,191,36,.14);color:var(--orange)}
+.op-est.enviado{background:rgba(34,211,160,.14);color:var(--green)}
+.op-est.aprobado{background:rgba(79,142,247,.16);color:var(--blue)}
+.op-sec{font-size:11px;text-transform:uppercase;letter-spacing:.06em;color:var(--muted);margin:22px 0 10px}
+.op-libres{background:var(--bg2);border:1px solid var(--border);border-radius:12px;padding:12px 16px;font-size:12.5px;color:var(--text-soft);line-height:1.6}
+
+/* Plan semanal */
+.pl-paleta{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:12px;align-items:center}
+.pl-pin{padding:6px 12px;border-radius:20px;border:1px solid var(--border);background:var(--bg2);color:var(--text-soft);font-size:12.5px;cursor:pointer;display:flex;align-items:center;gap:6px;font-family:inherit}
+.pl-pin i{width:10px;height:10px;border-radius:50%;background:var(--c)}
+.pl-pin.on{border-color:var(--c,var(--red));background:color-mix(in srgb,var(--c,var(--red)) 18%,var(--bg2));color:var(--text)}
+.pl-ayuda{font-size:12px;color:var(--muted);margin-left:6px}
+.pl-wrap{overflow:auto;max-height:calc(100vh - 290px);border:1px solid var(--border);border-radius:12px;background:var(--bg2)}
+.pl-tabla{border-collapse:separate;border-spacing:0;width:100%;font-size:12.5px;user-select:none}
+.pl-tabla th{position:sticky;top:0;background:var(--bg3);z-index:2;padding:8px 6px;font-weight:500;color:var(--muted);font-size:11.5px;border-bottom:1px solid var(--border);text-align:center}
+.pl-tabla th:first-child,.pl-tabla td:first-child{position:sticky;left:0;background:var(--bg2);z-index:1;text-align:left;min-width:210px;padding:6px 12px}
+.pl-tabla th:first-child{background:var(--bg3);z-index:3}
+.pl-tabla td{border-bottom:1px solid var(--border);padding:3px;text-align:center;min-width:104px}
+.pl-tabla tr.grp td{background:var(--bg3);font-size:11px;text-transform:uppercase;letter-spacing:.05em;color:var(--muted);padding:6px 12px;position:static}
+.pl-tabla tr.grp td:first-child{position:sticky}
+.pl-nom{font-weight:500;color:var(--text);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:230px}
+.pl-cat{font-size:10.5px;color:var(--muted)}
+.pl-cel{height:30px;border-radius:6px;display:flex;align-items:center;justify-content:center;font-size:11.5px;cursor:pointer;border:1px dashed transparent;padding:0 6px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:130px;margin:auto}
+.pl-cel.vacia{border-color:var(--border);color:var(--muted-dark)}
+.pl-cel.vacia:hover{border-color:var(--blue);color:var(--blue)}
+.pl-cel.asig{background:color-mix(in srgb,var(--c) 22%,transparent);color:var(--text);border:1px solid color-mix(in srgb,var(--c) 55%,transparent)}
+.pl-cel.aus{background:repeating-linear-gradient(135deg,rgba(255,255,255,.04) 0 6px,transparent 6px 12px);color:var(--muted);cursor:not-allowed;border:1px solid var(--border)}
+.pl-hoy{color:var(--blue)!important}
+.pl-dias{font-size:11px;color:var(--muted);font-family:'DM Mono',monospace}
+.pl-res{margin-top:16px;overflow:auto}
+.pl-res table{border-collapse:collapse;font-size:12px;width:100%;background:var(--bg2);border:1px solid var(--border);border-radius:12px}
+.pl-res th,.pl-res td{padding:7px 10px;border-bottom:1px solid var(--border);text-align:center}
+.pl-res td:first-child,.pl-res th:first-child{text-align:left}
+
+/* Parte */
+.pd-modal{max-width:1040px!important;padding:0!important}
+.pd-head{padding:20px 24px 14px;border-bottom:1px solid var(--border);display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;align-items:flex-start}
+.pd-head h3{margin:0!important;font-size:18px}
+.pd-head .sub{font-size:12.5px;color:var(--muted);margin-top:3px}
+.pd-body{padding:16px 24px;display:flex;flex-direction:column;gap:18px}
+.pd-tit{font-size:11px;text-transform:uppercase;letter-spacing:.06em;color:var(--muted);margin-bottom:8px;display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap}
+.pd-rapido{display:flex;gap:4px;align-items:center;text-transform:none;letter-spacing:0}
+.pd-rapido button{padding:3px 9px;font-size:11.5px;border-radius:6px;border:1px solid var(--border);background:var(--bg3);color:var(--text-soft);cursor:pointer}
+.pd-tabla{width:100%;border-collapse:collapse;font-size:12.5px}
+.pd-tabla th{font-size:10.5px;color:var(--muted);text-transform:uppercase;letter-spacing:.04em;font-weight:500;padding:6px 4px;text-align:left;border-bottom:1px solid var(--border)}
+.pd-tabla td{padding:5px 4px;border-bottom:1px solid var(--border);vertical-align:middle}
+.pd-tabla input,.pd-tabla select,.pd-in{background:var(--bg3);border:1px solid var(--border);border-radius:6px;color:var(--text);padding:6px 7px;font-size:12.5px;font-family:inherit;width:100%}
+.pd-tabla input[type=number]{width:58px;text-align:right;font-family:'DM Mono',monospace}
+.pd-tabla input[type=checkbox]{width:16px;height:16px;accent-color:var(--green)}
+.pd-tabla tr.ausente td{opacity:.45}
+.pd-x{background:none;border:none;color:var(--muted);cursor:pointer;font-size:14px;padding:2px 6px}
+.pd-x:hover{color:var(--red)}
+.pd-grid2{display:grid;grid-template-columns:2fr 1fr;gap:16px}
+.pd-chips{display:flex;flex-wrap:wrap;gap:6px}
+.pd-chip{padding:5px 10px;border-radius:16px;border:1px solid var(--border);background:var(--bg3);font-size:12px;color:var(--text-soft);cursor:pointer;font-family:inherit}
+.pd-chip.on{border-color:var(--blue);background:var(--blue-dim);color:var(--text)}
+.pd-nov{display:grid;grid-template-columns:170px 70px 130px 1fr 28px;gap:6px;align-items:center;margin-bottom:6px}
+.pd-foot{padding:14px 24px;border-top:1px solid var(--border);display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;align-items:center;position:sticky;bottom:0;background:var(--bg2)}
+.pd-tot{font-size:13px;color:var(--text-soft)}
+.pd-tot b{font-family:'DM Mono',monospace;color:var(--text)}
+/* Frentes */
+.fr-tabla{width:100%;border-collapse:collapse;font-size:12.5px;background:var(--bg2);border:1px solid var(--border);border-radius:12px}
+.fr-tabla th{font-size:11px;color:var(--muted);text-align:left;padding:9px 8px;border-bottom:1px solid var(--border);font-weight:500;background:var(--bg3)}
+.fr-tabla td{padding:6px 8px;border-bottom:1px solid var(--border)}
+.fr-tabla input,.fr-tabla select{background:var(--bg3);border:1px solid var(--border);border-radius:6px;color:var(--text);padding:6px 8px;font-size:12.5px;font-family:inherit;width:100%}
+.fr-tabla input[type=color]{width:38px;padding:2px;height:30px}
+.fr-tabla input[type=number]{width:64px}
+@media (max-width:768px){
+  .op-kpis{grid-template-columns:1fr 1fr}
+  .pd-modal{max-height:100vh!important;height:100vh;border-radius:0!important}
+  .pd-grid2{grid-template-columns:1fr}
+  .pd-tabla thead{display:none}
+  .pd-tabla tr{display:grid;grid-template-columns:28px 1fr 1fr 1fr 28px;gap:6px 6px;padding:10px 0;border-bottom:1px solid var(--border)}
+  .pd-tabla td{border:none;padding:0;display:block}
+  .pd-tabla td.c-chk{grid-column:1;grid-row:1}
+  .pd-tabla td.c-nom{grid-column:2 / 5;grid-row:1}
+  .pd-tabla td.c-x{grid-column:5;grid-row:1}
+  .pd-tabla td.c-n{grid-column:2;grid-row:2}
+  .pd-tabla td.c-50{grid-column:3;grid-row:2}
+  .pd-tabla td.c-100{grid-column:4;grid-row:2}
+  .pd-tabla td[data-l]::before{content:attr(data-l);display:block;font-size:10px;color:var(--muted);margin-bottom:2px}
+  .pd-tabla td.c-full{grid-column:2 / -1}
+  .pd-tabla input[type=number]{width:100%}
+  .pd-head{padding:14px 16px}.pd-body{padding:12px 16px}.pd-foot{padding:10px 16px}
+  .pd-foot .btn{padding:8px 12px}
+  .pd-nov{grid-template-columns:1fr 70px 28px}
+  .pd-nov .pd-det{grid-column:1 / -1}
+}
+</style>
+</head>
+<body>
+<div id="overlay" class="overlay" onclick="ERP.closeSidebar()"></div>
+<div id="sidebar-root"></div>
+
+<main class="main">
+  <div class="page-header">
+    <h2>Operación diaria</h2>
+    <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap">
+      <span class="live" id="op-live" style="display:none" title="Los cambios de otros usuarios aparecen solos"><i></i>En vivo</span>
+      <select id="op-empresa" onchange="opRender()" style="padding:8px 12px;background:var(--bg2);border:1px solid var(--border);border-radius:8px;color:var(--text);font-size:13px">
+        <option value="">Hidromec y Placemem</option>
+        <option value="a1000000-0000-0000-0000-000000000001">Hidromec</option>
+        <option value="a2000000-0000-0000-0000-000000000002">Placemem</option>
+      </select>
+    </div>
+  </div>
+  <div class="tabs">
+    <button class="tab active" data-t="partes" onclick="opTab('partes')">Partes del día</button>
+    <button class="tab" data-t="plan" onclick="opTab('plan')">Plan semanal</button>
+    <button class="tab" data-t="frentes" onclick="opTab('frentes')">Frentes</button>
+  </div>
+  <div id="op-vista"><div class="spinner-wrap"><div class="spinner"></div>Cargando...</div></div>
+</main>
+
+<!-- MODAL PARTE -->
+<div class="modal-overlay" id="modal-parte">
+  <div class="modal pd-modal" id="pd-modal"></div>
+</div>
+
+<script>
+// ── Estado ───────────────────────────────────────────────────
+let opTabActual = 'partes';
+let opUsuario = null;
+let opFrentes = [], opEmpleados = [], opVehiculos = [], opClientes = [];
+let opFecha = null;             // fecha de la pestaña Partes
+let opSemana = null;            // lunes de la semana del plan
+let opAsig = {};                // 'fecha|empleado' -> asignación
+let opAus = [];                 // ausencias que tocan el período cargado
+let opPartes = [];              // partes del día (con horas)
+let opPincel = null;            // frente elegido para pintar (o '__borrar')
+let opPintando = false, opCambios = new Map();
+let pdParte = null;             // parte abierto en el modal
+let opSupervisores = [];
+
+const OP_DIAS = ['Lun','Mar','Mié','Jue','Vie','Sáb'];
+const OP_NOV = [['espera_cliente','Espera del cliente'],['permiso','Permiso demorado'],['falta_material','Falta de material'],['equipo_roto','Equipo roto'],['retrabajo','Retrabajo'],['clima','Clima'],['incidente','Incidente / accidente'],['otro','Otro']];
+const opEsc = s => String(s ?? '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+const opDia = (f, n) => { const d = new Date(f + 'T12:00:00'); d.setDate(d.getDate() + n); return d.toISOString().slice(0,10); };
+const opLunes = f => { const d = new Date(f + 'T12:00:00'); d.setDate(d.getDate() - ((d.getDay() + 6) % 7)); return d.toISOString().slice(0,10); };
+const opFechaLarga = f => new Date(f + 'T12:00:00').toLocaleDateString('es-AR', { weekday: 'long', day: 'numeric', month: 'long' });
+const opNum = n => (Math.round(Number(n || 0) * 10) / 10).toLocaleString('es-AR');
+const opFrente = id => opFrentes.find(f => f.id === id);
+const opEmp = id => opEmpleados.find(e => e.id === id);
+const opEmpresaSel = () => document.getElementById('op-empresa').value;
+const opCorto = n => (n || '').split(/\s+/).slice(0, 2).join(' ');
+
+async function init(){
+  opUsuario = await ERP.initLayout('operacion');
+  if (!opUsuario) return;
+  opFecha = hoy(); opSemana = opLunes(hoy());
+  try { const t = localStorage.getItem('op_tab'); if (t) opTabActual = t; } catch(e) {}
+  await opCargarMaestros();
+  opTab(opTabActual);
+  opTiempoReal();
+}
+
+async function opCargarMaestros(){
+  const [fr, em, ve, cl] = await Promise.all([
+    traerTodo(db.from('frentes').select('*').order('orden').order('id')),
+    traerTodo(db.from('empleados').select('id,empresa_id,nombre,categoria,tipo_contrato,costo_hora').eq('activo', true).order('id')),
+    traerTodo(db.from('vehiculos').select('id,empresa_id,descripcion,patente,tipo').eq('activo', true).order('id')),
+    traerTodo(db.from('clientes').select('id,empresa_id,nombre').eq('activo', true).order('id')),
+  ]);
+  opFrentes = fr; opEmpleados = em.sort((a,b) => a.nombre.localeCompare(b.nombre)); opVehiculos = ve; opClientes = cl.sort((a,b) => a.nombre.localeCompare(b.nombre));
+  const { data: us } = await db.from('usuarios').select('nombre,rol').eq('activo', true);
+  opSupervisores = [...new Set([...(us || []).filter(u => /operac|admin|super|jefe/.test(u.rol || '')).map(u => u.nombre), ...opFrentes.map(f => f.supervisor).filter(Boolean)])].sort();
+}
+
+function opTab(t){
+  opTabActual = t;
+  try { localStorage.setItem('op_tab', t); } catch(e) {}
+  document.querySelectorAll('.tabs .tab').forEach(b => b.classList.toggle('active', b.dataset.t === t));
+  opRender();
+}
+function opRender(){
+  if (opTabActual === 'plan') return opPlan();
+  if (opTabActual === 'frentes') return opFrentesVista();
+  return opPartesVista();
+}
+
+// ══════════════════════════════════════════════════════════════
+// PARTES DEL DÍA
+// ══════════════════════════════════════════════════════════════
+async function opPartesVista(){
+  const v = document.getElementById('op-vista');
+  if (!document.getElementById('pt-fecha')) v.innerHTML = '<div class="spinner-wrap"><div class="spinner"></div>Cargando...</div>';
+  const f = opFecha;
+  const [asig, partes, aus] = await Promise.all([
+    traerTodo(db.from('asignaciones').select('*').eq('fecha', f).order('id')),
+    traerTodo(db.from('partes_diarios').select('*,parte_horas(*)').eq('fecha', f).order('id')),
+    traerTodo(db.from('empleados_ausencias').select('empleado_id,tipo,fecha_inicio,fecha_fin').lte('fecha_inicio', f).gte('fecha_fin', f).order('id')),
+  ]);
+  opPartes = partes;
+  const emp = opEmpresaSel();
+  const mios = document.getElementById('pt-mios')?.checked;
+  let frentes = opFrentes.filter(x => x.activo && (!emp || x.empresa_id === emp));
+  if (mios) frentes = frentes.filter(x => (x.supervisor || '') === opUsuario.nombre);
+  const porFrente = {};
+  asig.forEach(a => (porFrente[a.frente_id] = porFrente[a.frente_id] || []).push(a));
+  const conGente = frentes.filter(x => porFrente[x.id] || partes.some(p => p.frente_id === x.id));
+  const otros = frentes.filter(x => !conGente.includes(x));
+  const enviados = partes.filter(p => p.estado !== 'borrador' && conGente.some(x => x.id === p.frente_id)).length;
+  const horas = partes.reduce((s,p) => s + (p.parte_horas || []).reduce((a,h) => a + Number(h.horas_normales) + Number(h.horas_50) + Number(h.horas_100), 0), 0);
+  const extras = partes.reduce((s,p) => s + (p.parte_horas || []).reduce((a,h) => a + Number(h.horas_50) + Number(h.horas_100), 0), 0);
+  const asignados = new Set(asig.map(a => a.empleado_id));
+  const ausentes = new Set(aus.map(a => a.empleado_id));
+  const libres = opEmpleados.filter(e => (!emp || e.empresa_id === emp) && !asignados.has(e.id) && !ausentes.has(e.id));
+  const dow = new Date(f + 'T12:00:00').getDay();
+
+  v.innerHTML = `
+    <div class="op-bar">
+      <button class="btn btn-ghost btn-sm" onclick="opFecha=opDia(opFecha,-1);opPartesVista()">◀</button>
+      <input type="date" id="pt-fecha" value="${f}" onchange="opFecha=this.value||hoy();opPartesVista()">
+      <button class="btn btn-ghost btn-sm" onclick="opFecha=opDia(opFecha,1);opPartesVista()">▶</button>
+      <button class="btn btn-ghost btn-sm" onclick="opFecha=hoy();opPartesVista()">Hoy</button>
+      <span style="font-size:13px;color:var(--text-soft);text-transform:capitalize">${opFechaLarga(f)}</span>
+      <span class="sep"></span>
+      <label class="op-chk"><input type="checkbox" id="pt-mios" ${mios ? 'checked' : ''} onchange="opPartesVista()"> Solo mis frentes</label>
+    </div>
+    <div class="op-kpis">
+      <div class="op-kpi"><span>Frentes trabajando</span><b>${conGente.length}</b><small>${otros.length} sin gente asignada</small></div>
+      <div class="op-kpi"><span>Partes enviados</span><b style="color:${enviados < conGente.length ? 'var(--orange)' : 'var(--green)'}">${enviados} / ${conGente.length}</b><small>${conGente.length - enviados ? `faltan ${conGente.length - enviados}` : 'todo cargado'}</small></div>
+      <div class="op-kpi"><span>Personas asignadas</span><b>${asignados.size}</b><small>${ausentes.size} ausentes · ${dow === 0 ? 'domingo' : libres.length + ' sin asignar'}</small></div>
+      <div class="op-kpi"><span>Horas cargadas</span><b>${opNum(horas)}</b><small>${opNum(extras)} extras (50 % y 100 %)</small></div>
+    </div>
+    ${conGente.length ? `<div class="op-cards">${conGente.map(fr => opCardFrente(fr, porFrente[fr.id] || [], partes.find(p => p.frente_id === fr.id))).join('')}</div>`
+      : `<div class="op-libres">No hay gente asignada para este día. Armá el plan en <a href="#" onclick="opTab('plan');return false">Plan semanal</a> o cargá un parte directo en un frente de abajo.</div>`}
+    ${otros.length ? `<div class="op-sec">Otros frentes (sin gente asignada)</div><div class="op-cards">${otros.map(fr => `<div class="op-card" style="--c:${fr.color || '#5a6278'}"><h4>${opEsc(fr.nombre)}<span class="sub">${opEsc(fr.supervisor || '')}</span></h4><div class="pie"><span class="sub">${opTipoLabel(fr.tipo)}</span><button class="btn btn-ghost btn-sm" onclick="pdAbrir('${fr.id}')">+ Cargar parte</button></div></div>`).join('')}</div>` : ''}
+    ${libres.length && dow !== 0 ? `<div class="op-sec">Sin asignar (${libres.length})</div><div class="op-libres">${libres.map(e => opEsc(e.nombre)).join(' · ')}</div>` : ''}`;
+}
+
+function opTipoLabel(t){ return { contrato: 'Contrato', presupuesto: 'Por presupuesto', taller: 'Taller', interno: 'Interno (no facturable)' }[t] || t; }
+
+function opCardFrente(fr, asig, parte){
+  const est = parte ? parte.estado : 'falta';
+  const estTxt = { falta: 'Falta parte', borrador: 'Borrador', enviado: 'Enviado', aprobado: 'Aprobado' }[est];
+  const hs = parte ? (parte.parte_horas || []).reduce((a,h) => a + Number(h.horas_normales) + Number(h.horas_50) + Number(h.horas_100), 0) : 0;
+  const gente = parte ? (parte.parte_horas || []).filter(h => h.presente).map(h => opCorto(opEmp(h.empleado_id)?.nombre)) : asig.map(a => opCorto(opEmp(a.empleado_id)?.nombre));
+  const aus = parte ? (parte.parte_horas || []).filter(h => !h.presente).length : 0;
+  return `<div class="op-card" style="--c:${fr.color || '#5a6278'}">
+    <h4>${opEsc(fr.nombre)}<span class="op-est ${est}">${estTxt}</span></h4>
+    <div class="sub">${opEsc(fr.supervisor || 'Sin supervisor')} · ${opTipoLabel(fr.tipo)}${parte && parte.avance != null ? ` · avance ${opNum(parte.avance)} %` : ''}</div>
+    <div class="gente">${gente.length ? gente.map(opEsc).join(', ') : '—'}${aus ? ` <span style="color:var(--red)">· ${aus} ausente${aus > 1 ? 's' : ''}</span>` : ''}</div>
+    ${parte?.tareas ? `<div class="sub" style="color:var(--text-soft)">${opEsc(parte.tareas.slice(0, 140))}${parte.tareas.length > 140 ? '…' : ''}</div>` : ''}
+    <div class="pie"><span class="sub">${gente.length} personas${hs ? ` · <b style="color:var(--text)">${opNum(hs)} h</b>` : ''}</span>
+      <button class="btn ${parte ? 'btn-ghost' : 'btn-primary'} btn-sm" onclick="pdAbrir('${fr.id}')">${parte ? 'Ver / editar' : 'Cargar parte'}</button></div>
+  </div>`;
+}
+
+// ── Modal del parte ──────────────────────────────────────────
+async function pdAbrir(frenteId){
+  const fr = opFrente(frenteId); const f = opFecha;
+  const { data: ex } = await db.from('partes_diarios').select('*,parte_horas(*),parte_novedades(*)').eq('fecha', f).eq('frente_id', frenteId).maybeSingle();
+  const [items, pres] = await Promise.all([pdItemsContrato(fr), pdPresupuestos(fr)]);
+  if (ex) {
+    pdParte = { ...ex, horas: (ex.parte_horas || []).sort((a,b) => a.orden - b.orden).map(h => ({ ...h })), novedades: (ex.parte_novedades || []).map(n => ({ ...n })), vehiculos: ex.vehiculos || [] };
+  } else {
+    let filas = [];
+    const { data: asig } = await db.from('asignaciones').select('empleado_id,vehiculo_id').eq('fecha', f).eq('frente_id', frenteId);
+    if (asig && asig.length) filas = asig.map(a => a.empleado_id);
+    else {
+      const { data: ult } = await db.from('partes_diarios').select('id,fecha,parte_horas(empleado_id,presente)').eq('frente_id', frenteId).lt('fecha', f).order('fecha', { ascending: false }).limit(1);
+      if (ult && ult[0]) filas = [...new Set(ult[0].parte_horas.filter(h => h.presente && h.empleado_id).map(h => h.empleado_id))];
+    }
+    const { data: aus } = await db.from('empleados_ausencias').select('empleado_id').lte('fecha_inicio', f).gte('fecha_fin', f);
+    const ausSet = new Set((aus || []).map(a => a.empleado_id));
+    pdParte = { id: null, fecha: f, frente_id: frenteId, empresa_id: fr.empresa_id, supervisor: fr.supervisor || opUsuario.nombre, tareas: '', avance: null, observaciones: '', estado: 'borrador', vehiculos: [...new Set((asig || []).map(a => a.vehiculo_id).filter(Boolean))],
+      horas: filas.map((id, i) => ({ empleado_id: id, horas_normales: ausSet.has(id) ? 0 : Number(fr.jornada_horas || 9), horas_50: 0, horas_100: 0, presente: !ausSet.has(id), facturable: fr.tipo !== 'interno', presupuesto_id: null, contrato_item_id: null, tarea: '', orden: i })),
+      novedades: [] };
+  }
+  pdParte._items = items; pdParte._pres = pres;
+  pdRender();
+  document.getElementById('modal-parte').classList.add('show');
+}
+
+async function pdItemsContrato(fr){
+  if (!fr.cliente_id && !fr.contrato_id) return [];
+  let q = db.from('contratos').select('id,numero_contrato,descripcion,contrato_items(id,descripcion,unidad,activo)').eq('estado', 'activo');
+  q = fr.contrato_id ? q.eq('id', fr.contrato_id) : q.eq('cliente_id', fr.cliente_id);
+  const { data } = await q;
+  const out = [];
+  (data || []).forEach(c => (c.contrato_items || []).filter(i => i.activo !== false).forEach(i => out.push({ id: i.id, label: `${i.descripcion}${i.unidad ? ' (' + i.unidad + ')' : ''} · ${c.numero_contrato}` })));
+  return out.sort((a,b) => a.label.localeCompare(b.label));
+}
+async function pdPresupuestos(fr){
+  if (!fr.cliente_id) return [];
+  const { data } = await db.from('presupuestos').select('id,numero,descripcion,estado').eq('activo', true).eq('cliente_id', fr.cliente_id).in('estado', ['confirmada','aprobada','en_produccion','cotizada']).order('created_at', { ascending: false }).limit(60);
+  return (data || []).map(p => ({ id: p.id, label: `${p.numero || 's/n'} · ${(p.descripcion || '').slice(0, 50)}${p.estado === 'cotizada' ? ' (cotizada)' : ''}` }));
+}
+
+function pdRender(){
+  const p = pdParte, fr = opFrente(p.frente_id);
+  const enUso = new Set(p.horas.map(h => h.empleado_id));
+  const disp = opEmpleados.filter(e => !enUso.has(e.id));
+  const tot = pdTotales();
+  const opts = (arr, sel, vacio) => `<option value="">${vacio}</option>` + arr.map(o => `<option value="${o.id}" ${o.id === sel ? 'selected' : ''}>${opEsc(o.label)}</option>`).join('');
+  const vehs = opVehiculos.filter(x => x.empresa_id === fr.empresa_id || p.vehiculos.includes(x.id));
+  document.getElementById('pd-modal').innerHTML = `
+    <div class="pd-head">
+      <div><h3 style="border-left:4px solid ${fr.color || '#5a6278'};padding-left:10px">${opEsc(fr.nombre)}</h3>
+        <div class="sub" style="text-transform:capitalize">${opFechaLarga(p.fecha)} · ${opTipoLabel(fr.tipo)}${p.id ? '' : ' · parte nuevo, armado con el plan'}</div></div>
+      <div style="display:flex;gap:8px;align-items:center">
+        <input class="pd-in" list="pd-sups" value="${opEsc(p.supervisor || '')}" onchange="pdParte.supervisor=this.value" placeholder="Supervisor" style="width:180px">
+        <datalist id="pd-sups">${opSupervisores.map(s => `<option value="${opEsc(s)}">`).join('')}</datalist>
+        <span class="op-est ${p.id ? p.estado : 'falta'}">${p.id ? ({ borrador: 'Borrador', enviado: 'Enviado', aprobado: 'Aprobado' }[p.estado]) : 'Nuevo'}</span>
+        <button class="pd-x" style="font-size:20px" onclick="pdCerrar()">✕</button>
+      </div>
+    </div>
+    <div class="pd-body">
+      <div>
+        <div class="pd-tit"><span>Personal y horas</span>
+          <span class="pd-rapido">Horas normales a todos: ${[8,9,10,12].map(h => `<button onclick="pdTodos(${h})">${h}</button>`).join('')}</span></div>
+        <table class="pd-tabla"><thead><tr><th style="width:30px" title="Vino a trabajar">Vino</th><th>Persona</th><th>Norm.</th><th>50 %</th><th>100 %</th>${p._pres.length ? '<th>Trabajo / presupuesto</th>' : ''}${p._items.length ? '<th>Ítem de contrato</th>' : ''}<th>Tarea</th><th></th></tr></thead>
+        <tbody>${p.horas.map((h, i) => { const e = opEmp(h.empleado_id); return `<tr class="${h.presente ? '' : 'ausente'}">
+          <td class="c-chk"><input type="checkbox" ${h.presente ? 'checked' : ''} onchange="pdSet(${i},'presente',this.checked)"></td>
+          <td class="c-nom"><div style="font-weight:500">${opEsc(e?.nombre || '—')}</div><div style="font-size:10.5px;color:var(--muted)">${opEsc(e?.categoria || 'sin categoría')}</div></td>
+          <td class="c-n" data-l="Normales"><input type="number" min="0" step="0.5" value="${h.horas_normales}" onchange="pdSet(${i},'horas_normales',this.value)" ${h.presente ? '' : 'disabled'}></td>
+          <td class="c-50" data-l="Al 50 %"><input type="number" min="0" step="0.5" value="${h.horas_50}" onchange="pdSet(${i},'horas_50',this.value)" ${h.presente ? '' : 'disabled'}></td>
+          <td class="c-100" data-l="Al 100 %"><input type="number" min="0" step="0.5" value="${h.horas_100}" onchange="pdSet(${i},'horas_100',this.value)" ${h.presente ? '' : 'disabled'}></td>
+          ${p._pres.length ? `<td class="c-full"><select onchange="pdSet(${i},'presupuesto_id',this.value)">${opts(p._pres, h.presupuesto_id, '— Sin presupuesto —')}</select></td>` : ''}
+          ${p._items.length ? `<td class="c-full"><select onchange="pdSet(${i},'contrato_item_id',this.value)">${opts(p._items, h.contrato_item_id, '— Ítem —')}</select></td>` : ''}
+          <td class="c-full"><input type="text" value="${opEsc(h.tarea || '')}" placeholder="Qué hizo" onchange="pdSet(${i},'tarea',this.value)"></td>
+          <td class="c-x"><button class="pd-x" title="Sacar del parte" onclick="pdSacar(${i})">✕</button></td></tr>`; }).join('')}</tbody></table>
+        <div style="display:flex;gap:8px;margin-top:8px;flex-wrap:wrap">
+          <input class="pd-in" list="pd-emps" id="pd-agregar" placeholder="+ Agregar persona (escribí el nombre)" style="max-width:340px" onchange="pdAgregar(this.value)">
+          <datalist id="pd-emps">${disp.map(e => `<option value="${opEsc(e.nombre)}">`).join('')}</datalist>
+          ${p.horas.length > 1 && (p._pres.length || p._items.length) ? `<button class="btn btn-ghost btn-sm" onclick="pdCopiarPrimero()" title="Copia trabajo, ítem y tarea de la primera fila a todas">Igual que la 1ª fila para todos</button>` : ''}
+        </div>
+      </div>
+      <div class="pd-grid2">
+        <div>
+          <div class="pd-tit"><span>Qué se hizo hoy</span></div>
+          <textarea class="pd-in" rows="4" placeholder="Ej: Cambio de rodamientos redler línea 2. Desarme y limpieza. Queda montar mañana." onchange="pdParte.tareas=this.value">${opEsc(p.tareas || '')}</textarea>
+        </div>
+        <div>
+          <div class="pd-tit"><span>Avance del trabajo</span></div>
+          <div style="display:flex;align-items:center;gap:8px"><input class="pd-in" type="number" min="0" max="100" step="5" value="${p.avance ?? ''}" placeholder="—" style="width:90px" onchange="pdParte.avance=this.value===''?null:Number(this.value)"> <span style="color:var(--muted)">%</span></div>
+          <div class="pd-tit" style="margin-top:14px"><span>Observaciones</span></div>
+          <input class="pd-in" type="text" value="${opEsc(p.observaciones || '')}" onchange="pdParte.observaciones=this.value" placeholder="Opcional">
+        </div>
+      </div>
+      <div>
+        <div class="pd-tit"><span>Novedades (horas perdidas)</span><button class="btn btn-ghost btn-sm" onclick="pdNovAgregar()">+ Novedad</button></div>
+        ${p.novedades.length ? p.novedades.map((n, i) => `<div class="pd-nov">
+          <select class="pd-in" onchange="pdParte.novedades[${i}].tipo=this.value;if(this.value==='espera_cliente'||this.value==='permiso'){pdParte.novedades[${i}].imputable_cliente=true;pdRender()}">${OP_NOV.map(([k,l]) => `<option value="${k}" ${k === n.tipo ? 'selected' : ''}>${l}</option>`).join('')}</select>
+          <input class="pd-in" type="number" min="0" step="0.5" value="${n.horas || 0}" title="Horas perdidas (por persona)" onchange="pdParte.novedades[${i}].horas=Number(this.value)||0">
+          <label class="op-chk"><input type="checkbox" ${n.imputable_cliente ? 'checked' : ''} onchange="pdParte.novedades[${i}].imputable_cliente=this.checked"> Culpa del cliente</label>
+          <input class="pd-in pd-det" type="text" value="${opEsc(n.detalle || '')}" placeholder="Detalle" onchange="pdParte.novedades[${i}].detalle=this.value">
+          <button class="pd-x" onclick="pdParte.novedades.splice(${i},1);pdRender()">✕</button></div>`).join('') : '<div style="font-size:12.5px;color:var(--muted)">Sin novedades. Si esperaron un permiso o al cliente, cargalo acá: son horas que se pueden reclamar.</div>'}
+      </div>
+      ${vehs.length ? `<div><div class="pd-tit"><span>Vehículos usados</span></div><div class="pd-chips">${vehs.map(x => `<button class="pd-chip ${p.vehiculos.includes(x.id) ? 'on' : ''}" onclick="pdVeh('${x.id}')">${opEsc(x.descripcion || x.tipo)} ${opEsc(x.patente || '')}</button>`).join('')}</div></div>` : ''}
+    </div>
+    <div class="pd-foot">
+      <div class="pd-tot"><b>${tot.personas}</b> personas · <b>${opNum(tot.norm)}</b> h normales · <b>${opNum(tot.h50)}</b> h al 50 % · <b>${opNum(tot.h100)}</b> h al 100 %${tot.aus ? ` · <span style="color:var(--red)">${tot.aus} no vino</span>` : ''}</div>
+      <div style="display:flex;gap:8px">
+        ${p.id ? `<button class="btn btn-danger btn-sm" onclick="pdBorrar()">Borrar parte</button>` : ''}
+        <button class="btn btn-ghost" onclick="pdGuardar('borrador')">Guardar borrador</button>
+        <button class="btn btn-success" onclick="pdGuardar('enviado')">✓ Enviar parte</button>
+      </div>
+    </div>`;
+}
+
+function pdTotales(){
+  const h = pdParte.horas;
+  return { personas: h.filter(x => x.presente).length, aus: h.filter(x => !x.presente).length,
+    norm: h.reduce((s,x) => s + Number(x.horas_normales || 0), 0), h50: h.reduce((s,x) => s + Number(x.horas_50 || 0), 0), h100: h.reduce((s,x) => s + Number(x.horas_100 || 0), 0) };
+}
+function pdSet(i, k, v){
+  const h = pdParte.horas[i];
+  if (['horas_normales','horas_50','horas_100'].includes(k)) h[k] = Math.max(0, Number(v) || 0);
+  else if (k === 'presente') { h.presente = v; if (!v) { h.horas_normales = 0; h.horas_50 = 0; h.horas_100 = 0; } else if (!h.horas_normales) h.horas_normales = Number(opFrente(pdParte.frente_id).jornada_horas || 9); }
+  else h[k] = v || null;
+  if (['presente','horas_normales','horas_50','horas_100'].includes(k)) pdRender();
+}
+function pdTodos(n){ pdParte.horas.forEach(h => { if (h.presente) h.horas_normales = n; }); pdRender(); }
+function pdSacar(i){ pdParte.horas.splice(i, 1); pdRender(); }
+function pdAgregar(nombre){
+  const e = opEmpleados.find(x => x.nombre.toLowerCase() === String(nombre).trim().toLowerCase());
+  if (!e) { if (nombre) toast('No encontré esa persona. Elegila de la lista.', 'warn'); return; }
+  const fr = opFrente(pdParte.frente_id);
+  pdParte.horas.push({ empleado_id: e.id, horas_normales: Number(fr.jornada_horas || 9), horas_50: 0, horas_100: 0, presente: true, facturable: fr.tipo !== 'interno', presupuesto_id: pdParte.horas[0]?.presupuesto_id || null, contrato_item_id: null, tarea: '', orden: pdParte.horas.length });
+  pdRender();
+  setTimeout(() => document.getElementById('pd-agregar')?.focus(), 50);
+}
+function pdCopiarPrimero(){ const a = pdParte.horas[0]; pdParte.horas.forEach(h => { h.presupuesto_id = a.presupuesto_id; h.contrato_item_id = a.contrato_item_id; if (!h.tarea) h.tarea = a.tarea; }); pdRender(); }
+function pdNovAgregar(){ pdParte.novedades.push({ tipo: 'espera_cliente', horas: 1, imputable_cliente: true, detalle: '' }); pdRender(); }
+function pdVeh(id){ const v = pdParte.vehiculos; const i = v.indexOf(id); if (i >= 0) v.splice(i, 1); else v.push(id); pdRender(); }
+function pdCerrar(){ document.getElementById('modal-parte').classList.remove('show'); pdParte = null; }
+
+async function pdGuardar(estado){
+  const p = pdParte;
+  if (!p.horas.length) { toast('Agregá al menos una persona.', 'warn'); return; }
+  if (estado === 'enviado') {
+    const sinHoras = p.horas.filter(h => h.presente && !(Number(h.horas_normales) + Number(h.horas_50) + Number(h.horas_100)));
+    if (sinHoras.length) { toast(`${sinHoras.length} persona(s) vinieron pero no tienen horas.`, 'warn'); return; }
+    if (!String(p.tareas || '').trim()) { toast('Contá en una línea qué se hizo hoy.', 'warn'); return; }
+  }
+  const cab = { empresa_id: p.empresa_id, fecha: p.fecha, frente_id: p.frente_id, supervisor: p.supervisor || null, tareas: p.tareas || null, avance: p.avance, observaciones: p.observaciones || null, estado, vehiculos: p.vehiculos, updated_at: new Date().toISOString() };
+  try {
+    const { data: g, error } = await db.from('partes_diarios').upsert(p.id ? { id: p.id, ...cab } : cab, { onConflict: 'fecha,frente_id' }).select('id').single();
+    if (error) throw error;
+    const id = g.id;
+    let r = await db.from('parte_horas').delete().eq('parte_id', id); if (r.error) throw r.error;
+    r = await db.from('parte_novedades').delete().eq('parte_id', id); if (r.error) throw r.error;
+    const filas = p.horas.map((h, i) => ({ parte_id: id, empleado_id: h.empleado_id, presupuesto_id: h.presupuesto_id || null, contrato_item_id: h.contrato_item_id || null, tarea: h.tarea || null,
+      horas_normales: Number(h.horas_normales) || 0, horas_50: Number(h.horas_50) || 0, horas_100: Number(h.horas_100) || 0, presente: !!h.presente, facturable: h.facturable !== false, costo_hora: opEmp(h.empleado_id)?.costo_hora || null, orden: i }));
+    r = await db.from('parte_horas').insert(filas); if (r.error) throw r.error;
+    if (p.novedades.length) { r = await db.from('parte_novedades').insert(p.novedades.map(n => ({ parte_id: id, tipo: n.tipo, horas: Number(n.horas) || 0, imputable_cliente: !!n.imputable_cliente, detalle: n.detalle || null }))); if (r.error) throw r.error; }
+    registrarAuditoria('operacion', p.id ? 'editar_parte' : 'crear_parte', 'partes_diarios', id, null);
+    toast(estado === 'enviado' ? 'Parte enviado.' : 'Borrador guardado.', 'success');
+    pdCerrar(); opPartesVista();
+  } catch (e) { toast('No se pudo guardar: ' + (e.message || e), 'error'); }
+}
+async function pdBorrar(){
+  if (!(await confirmar('¿Borrar este parte? Se pierden las horas cargadas de ese día y frente.'))) return;
+  const { error } = await db.from('partes_diarios').delete().eq('id', pdParte.id);
+  if (error) { toast('Error: ' + error.message, 'error'); return; }
+  toast('Parte borrado.', 'success'); pdCerrar(); opPartesVista();
+}
+
+// ══════════════════════════════════════════════════════════════
+// PLAN SEMANAL
+// ══════════════════════════════════════════════════════════════
+async function opPlan(){
+  const v = document.getElementById('op-vista');
+  if (!document.getElementById('pl-grid')) v.innerHTML = '<div class="spinner-wrap"><div class="spinner"></div>Cargando...</div>';
+  const ini = opSemana, fin = opDia(ini, 5);
+  const [asig, aus] = await Promise.all([
+    traerTodo(db.from('asignaciones').select('*').gte('fecha', ini).lte('fecha', fin).order('id')),
+    traerTodo(db.from('empleados_ausencias').select('empleado_id,tipo,fecha_inicio,fecha_fin').lte('fecha_inicio', fin).gte('fecha_fin', ini).order('id')),
+  ]);
+  opAsig = {}; asig.forEach(a => opAsig[a.fecha + '|' + a.empleado_id] = a);
+  opAus = aus;
+  plDibujar();
+}
+
+function plAusencia(empId, f){ return opAus.find(a => a.empleado_id === empId && a.fecha_inicio <= f && a.fecha_fin >= f); }
+
+function plDibujar(){
+  const emp = opEmpresaSel();
+  const q = (document.getElementById('pl-buscar')?.value || '').toLowerCase();
+  const soloSin = document.getElementById('pl-sin')?.checked;
+  const dias = OP_DIAS.map((d, i) => opDia(opSemana, i));
+  const frentes = opFrentes.filter(f => f.activo && (!emp || f.empresa_id === emp));
+  let emps = opEmpleados.filter(e => (!emp || e.empresa_id === emp) && (!q || e.nombre.toLowerCase().includes(q) || (e.categoria || '').toLowerCase().includes(q)));
+  if (soloSin) emps = emps.filter(e => dias.some(d => !opAsig[d + '|' + e.id] && !plAusencia(e.id, d)));
+  const grupos = {};
+  emps.forEach(e => { const g = (e.empresa_id === 'a2000000-0000-0000-0000-000000000002' ? 'Placemem · ' : 'Hidromec · ') + (e.categoria || 'Sin categoría'); (grupos[g] = grupos[g] || []).push(e); });
+  const h = hoy();
+  const v = document.getElementById('op-vista');
+  const prevQ = document.getElementById('pl-buscar')?.value || '';
+  v.innerHTML = `
+    <div class="op-bar">
+      <button class="btn btn-ghost btn-sm" onclick="opSemana=opDia(opSemana,-7);opPlan()">◀</button>
+      <span style="font-size:13.5px;font-weight:600">Semana del ${fmtF(opSemana)} al ${fmtF(opDia(opSemana,5))}</span>
+      <button class="btn btn-ghost btn-sm" onclick="opSemana=opDia(opSemana,7);opPlan()">▶</button>
+      <button class="btn btn-ghost btn-sm" onclick="opSemana=opLunes(hoy());opPlan()">Esta semana</button>
+      <input type="text" id="pl-buscar" placeholder="Buscar persona o categoría" value="${opEsc(prevQ)}" oninput="clearTimeout(window._tPl);window._tPl=setTimeout(plDibujar,200)">
+      <label class="op-chk"><input type="checkbox" id="pl-sin" ${soloSin ? 'checked' : ''} onchange="plDibujar()"> Solo con días libres</label>
+      <span class="sep"></span>
+      <button class="btn btn-ghost btn-sm" onclick="plCopiarSemana()">Copiar semana anterior</button>
+      <button class="btn btn-ghost btn-sm" onclick="plRepetirLunes()">Repetir lunes en la semana</button>
+      <button class="btn btn-ghost btn-sm" onclick="plLimpiar()">Vaciar semana</button>
+    </div>
+    <div class="pl-paleta">
+      ${frentes.map(f => `<button class="pl-pin ${opPincel === f.id ? 'on' : ''}" style="--c:${f.color || '#5a6278'}" onclick="plPincel('${f.id}')"><i></i>${opEsc(f.nombre)}</button>`).join('')}
+      <button class="pl-pin ${opPincel === '__borrar' ? 'on' : ''}" style="--c:var(--red)" onclick="plPincel('__borrar')">✕ Borrar</button>
+      <span class="pl-ayuda">${opPincel ? 'Tocá o arrastrá sobre los días para asignar' : 'Elegí un frente y después tocá o arrastrá sobre los días'}</span>
+    </div>
+    <div class="pl-wrap" id="pl-grid">
+      <table class="pl-tabla"><thead><tr><th>Persona</th>${dias.map((d, i) => { const n = emps.filter(e => opAsig[d + '|' + e.id]).length; return `<th class="${d === h ? 'pl-hoy' : ''}">${OP_DIAS[i]} ${d.slice(8)}/${d.slice(5,7)}<div class="pl-dias">${n} asign.</div></th>`; }).join('')}<th>Días</th></tr></thead>
+      <tbody>${Object.keys(grupos).sort().map(g => `<tr class="grp"><td colspan="${dias.length + 2}">${opEsc(g)} · ${grupos[g].length}</td></tr>` + grupos[g].map(e => {
+        let n = 0;
+        const celdas = dias.map(d => {
+          const a = opAsig[d + '|' + e.id], au = plAusencia(e.id, d);
+          if (au && !a) return `<td><div class="pl-cel aus" title="${opEsc(au.tipo)}">${opEsc(au.tipo)}</div></td>`;
+          if (a) { n++; const f = opFrente(a.frente_id); return `<td><div class="pl-cel asig" style="--c:${f?.color || '#5a6278'}" data-e="${e.id}" data-d="${d}" title="${opEsc(f?.nombre || '')}">${opEsc(f?.nombre || '?')}</div></td>`; }
+          return `<td><div class="pl-cel vacia" data-e="${e.id}" data-d="${d}">+</div></td>`;
+        }).join('');
+        return `<tr><td><div class="pl-nom" title="${opEsc(e.nombre)}">${opEsc(e.nombre)}</div><div class="pl-cat">${opEsc(e.tipo_contrato || '')}</div></td>${celdas}<td class="pl-dias">${n}/6</td></tr>`;
+      }).join('')).join('') || `<tr><td colspan="8" style="padding:30px;text-align:center;color:var(--muted)">Nadie coincide con el filtro.</td></tr>`}</tbody></table>
+    </div>
+    <div class="pl-res">${plResumen(dias, frentes, emps)}</div>`;
+  plEventos();
+}
+
+function plResumen(dias, frentes, emps){
+  const ids = new Set(emps.map(e => e.id));
+  const fil = frentes.map(f => ({ f, n: dias.map(d => Object.values(opAsig).filter(a => a.fecha === d && a.frente_id === f.id && ids.has(a.empleado_id)).length) })).filter(x => x.n.some(Boolean));
+  if (!fil.length) return '';
+  return `<table><thead><tr><th>Gente por frente</th>${dias.map((d, i) => `<th>${OP_DIAS[i]} ${d.slice(8)}</th>`).join('')}</tr></thead><tbody>
+    ${fil.map(x => `<tr><td><span style="display:inline-block;width:9px;height:9px;border-radius:50%;background:${x.f.color || '#5a6278'};margin-right:6px"></span>${opEsc(x.f.nombre)}</td>${x.n.map(n => `<td>${n || '—'}</td>`).join('')}</tr>`).join('')}
+    <tr><td style="color:var(--muted)">Sin asignar (sin ausencia)</td>${dias.map(d => `<td style="color:var(--orange)">${emps.filter(e => !opAsig[d + '|' + e.id] && !plAusencia(e.id, d)).length}</td>`).join('')}</tr>
+  </tbody></table>`;
+}
+
+function plPincel(id){ opPincel = opPincel === id ? null : id; plDibujar(); }
+
+function plEventos(){
+  const grid = document.getElementById('pl-grid'); if (!grid) return;
+  const pintar = el => {
+    if (!el || !el.dataset || !el.dataset.e || !opPincel) return;
+    const k = el.dataset.d + '|' + el.dataset.e;
+    if (opCambios.has(k)) return;
+    opCambios.set(k, opPincel);
+    if (opPincel === '__borrar') { el.className = 'pl-cel vacia'; el.textContent = '+'; el.style.removeProperty('--c'); }
+    else { const f = opFrente(opPincel); el.className = 'pl-cel asig'; el.style.setProperty('--c', f.color || '#5a6278'); el.textContent = f.nombre; }
+  };
+  grid.onmousedown = ev => { const el = ev.target.closest('.pl-cel'); if (!el || !el.dataset.e) return; if (!opPincel) { toast('Primero elegí un frente arriba (o Borrar).', 'info'); return; } opPintando = true; pintar(el); ev.preventDefault(); };
+  grid.onmouseover = ev => { if (opPintando) pintar(ev.target.closest('.pl-cel')); };
+  document.onmouseup = () => { if (opPintando) { opPintando = false; plGuardarCambios(); } };
+  grid.ontouchstart = ev => { const el = ev.target.closest('.pl-cel'); if (el && el.dataset.e && opPincel) { opPintando = true; pintar(el); } };
+  grid.ontouchmove = ev => { if (!opPintando) return; const t = ev.touches[0]; pintar(document.elementFromPoint(t.clientX, t.clientY)?.closest('.pl-cel')); ev.preventDefault(); };
+  grid.ontouchend = () => { if (opPintando) { opPintando = false; plGuardarCambios(); } };
+}
+
+async function plGuardarCambios(){
+  if (!opCambios.size) return;
+  const cambios = [...opCambios.entries()]; opCambios = new Map();
+  const borrar = cambios.filter(([, f]) => f === '__borrar').map(([k]) => k.split('|'));
+  const poner = cambios.filter(([, f]) => f !== '__borrar').map(([k, f]) => { const [fecha, empleado_id] = k.split('|'); const e = opEmp(empleado_id); return { fecha, empleado_id, frente_id: f, empresa_id: e.empresa_id }; });
+  try {
+    if (poner.length) { const { data, error } = await db.from('asignaciones').upsert(poner, { onConflict: 'fecha,empleado_id' }).select(); if (error) throw error; (data || []).forEach(a => opAsig[a.fecha + '|' + a.empleado_id] = a); }
+    for (const [fecha, emp] of borrar) { if (!opAsig[fecha + '|' + emp]) continue; const { error } = await db.from('asignaciones').delete().eq('fecha', fecha).eq('empleado_id', emp); if (error) throw error; delete opAsig[fecha + '|' + emp]; }
+    plDibujar();
+  } catch (e) { toast('No se pudo guardar el plan: ' + (e.message || e), 'error'); opPlan(); }
+}
+
+async function plCopiarSemana(){
+  const ini = opDia(opSemana, -7);
+  const prev = await traerTodo(db.from('asignaciones').select('*').gte('fecha', ini).lte('fecha', opDia(ini, 5)).order('id'));
+  if (!prev.length) { toast('La semana anterior no tiene nada asignado.', 'warn'); return; }
+  const filas = prev.map(a => ({ fecha: opDia(a.fecha, 7), empleado_id: a.empleado_id, frente_id: a.frente_id, vehiculo_id: a.vehiculo_id, empresa_id: a.empresa_id }))
+    .filter(a => !opAsig[a.fecha + '|' + a.empleado_id] && !plAusencia(a.empleado_id, a.fecha) && opEmp(a.empleado_id));
+  if (!filas.length) { toast('No hay días vacíos para completar.', 'info'); return; }
+  if (!(await confirmar(`Copio ${filas.length} asignaciones de la semana anterior en los días que están vacíos. ¿Sigo?`))) return;
+  const { error } = await db.from('asignaciones').upsert(filas, { onConflict: 'fecha,empleado_id' });
+  if (error) { toast('Error: ' + error.message, 'error'); return; }
+  toast('Semana copiada.', 'success'); opPlan();
+}
+async function plRepetirLunes(){
+  const filas = [];
+  Object.values(opAsig).filter(a => a.fecha === opSemana).forEach(a => {
+    for (let i = 1; i < 5; i++) { const d = opDia(opSemana, i); if (!opAsig[d + '|' + a.empleado_id] && !plAusencia(a.empleado_id, d)) filas.push({ fecha: d, empleado_id: a.empleado_id, frente_id: a.frente_id, vehiculo_id: a.vehiculo_id, empresa_id: a.empresa_id }); }
+  });
+  if (!filas.length) { toast('No hay nada para repetir (el lunes está vacío o el resto ya está completo).', 'info'); return; }
+  const { error } = await db.from('asignaciones').upsert(filas, { onConflict: 'fecha,empleado_id' });
+  if (error) { toast('Error: ' + error.message, 'error'); return; }
+  toast(`Listo: ${filas.length} días completados de martes a viernes.`, 'success'); opPlan();
+}
+async function plLimpiar(){
+  const emp = opEmpresaSel();
+  const ids = Object.values(opAsig).filter(a => !emp || a.empresa_id === emp).map(a => a.id);
+  if (!ids.length) return;
+  if (!(await confirmar(`¿Vaciar la semana? Se borran ${ids.length} asignaciones${emp ? ' de esta empresa' : ''}. Los partes ya cargados no se tocan.`))) return;
+  for (let i = 0; i < ids.length; i += 200) { const { error } = await db.from('asignaciones').delete().in('id', ids.slice(i, i + 200)); if (error) { toast('Error: ' + error.message, 'error'); break; } }
+  opPlan();
+}
+
+// ══════════════════════════════════════════════════════════════
+// FRENTES
+// ══════════════════════════════════════════════════════════════
+function opFrentesVista(){
+  const emp = opEmpresaSel();
+  const rows = opFrentes.filter(f => !emp || f.empresa_id === emp);
+  const cli = f => opClientes.filter(c => c.empresa_id === f.empresa_id || c.id === f.cliente_id);
+  document.getElementById('op-vista').innerHTML = `
+    <div class="op-bar"><span style="font-size:12.5px;color:var(--muted)">Un frente es un lugar o servicio donde trabaja una cuadrilla: una planta o sector del cliente, el taller, o trabajo interno. Los cambios se guardan solos.</span><span class="sep"></span><button class="btn btn-primary btn-sm" onclick="frNuevo()">+ Nuevo frente</button></div>
+    <div style="overflow:auto"><table class="fr-tabla"><thead><tr><th>Color</th><th>Nombre</th><th>Empresa</th><th>Cliente</th><th>Tipo</th><th>Sector</th><th>Supervisor</th><th title="Horas normales que se precargan en el parte">Jornada</th><th>Orden</th><th>Activo</th></tr></thead>
+    <tbody>${rows.map(f => `<tr>
+      <td><input type="color" value="${f.color || '#5a6278'}" onchange="frGuardar('${f.id}','color',this.value)"></td>
+      <td><input type="text" value="${opEsc(f.nombre)}" onchange="frGuardar('${f.id}','nombre',this.value)"></td>
+      <td><select onchange="frGuardar('${f.id}','empresa_id',this.value)"><option value="a1000000-0000-0000-0000-000000000001" ${f.empresa_id.startsWith('a1') ? 'selected' : ''}>Hidromec</option><option value="a2000000-0000-0000-0000-000000000002" ${f.empresa_id.startsWith('a2') ? 'selected' : ''}>Placemem</option></select></td>
+      <td><select onchange="frGuardar('${f.id}','cliente_id',this.value)"><option value="">— Sin cliente —</option>${cli(f).map(c => `<option value="${c.id}" ${c.id === f.cliente_id ? 'selected' : ''}>${opEsc(c.nombre)}</option>`).join('')}</select></td>
+      <td><select onchange="frGuardar('${f.id}','tipo',this.value)">${['contrato','presupuesto','taller','interno'].map(t => `<option value="${t}" ${t === f.tipo ? 'selected' : ''}>${opTipoLabel(t)}</option>`).join('')}</select></td>
+      <td><input type="text" value="${opEsc(f.sector || '')}" onchange="frGuardar('${f.id}','sector',this.value)"></td>
+      <td><input type="text" list="fr-sups" value="${opEsc(f.supervisor || '')}" onchange="frGuardar('${f.id}','supervisor',this.value)"></td>
+      <td><input type="number" min="1" max="24" step="0.5" value="${f.jornada_horas}" onchange="frGuardar('${f.id}','jornada_horas',this.value)"></td>
+      <td><input type="number" step="1" value="${f.orden}" onchange="frGuardar('${f.id}','orden',this.value)"></td>
+      <td><input type="checkbox" ${f.activo ? 'checked' : ''} onchange="frGuardar('${f.id}','activo',this.checked)" style="width:16px;height:16px"></td>
+    </tr>`).join('')}</tbody></table></div>
+    <datalist id="fr-sups">${opSupervisores.map(s => `<option value="${opEsc(s)}">`).join('')}</datalist>`;
+}
+async function frGuardar(id, campo, valor){
+  let v = valor;
+  if (campo === 'jornada_horas' || campo === 'orden') v = Number(valor) || 0;
+  if (campo === 'cliente_id' && !valor) v = null;
+  if (campo === 'nombre' && !String(valor).trim()) { toast('El nombre no puede quedar vacío.', 'warn'); return opFrentesVista(); }
+  const { error } = await db.from('frentes').update({ [campo]: v }).eq('id', id);
+  if (error) { toast('Error: ' + error.message, 'error'); return; }
+  const f = opFrente(id); if (f) f[campo] = v;
+  if (campo === 'supervisor' && v && !opSupervisores.includes(v)) opSupervisores.push(v);
+  if (['empresa_id','orden'].includes(campo)) { opFrentes.sort((a,b) => a.orden - b.orden); opFrentesVista(); }
+  toast('Guardado.', 'success', 900);
+}
+async function frNuevo(){
+  const emp = opEmpresaSel() || 'a1000000-0000-0000-0000-000000000001';
+  const { data, error } = await db.from('frentes').insert({ empresa_id: emp, nombre: 'Frente nuevo', tipo: 'contrato', orden: (Math.max(0, ...opFrentes.map(f => f.orden)) + 1), color: '#338ced' }).select().single();
+  if (error) { toast('Error: ' + error.message, 'error'); return; }
+  opFrentes.push(data); opFrentesVista();
+}
+
+// ── Tiempo real ──────────────────────────────────────────────
+function opTiempoReal(){
+  try {
+    db.channel('op-diaria')
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'asignaciones' }, opRefrescar)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'partes_diarios' }, opRefrescar)
+      .subscribe(s => { if (s === 'SUBSCRIBED') document.getElementById('op-live').style.display = 'flex'; });
+  } catch (e) {}
+}
+function opRefrescar(){
+  clearTimeout(window._tOp);
+  window._tOp = setTimeout(() => {
+    if (document.querySelector('.modal-overlay.show') || opPintando || opTabActual === 'frentes') return;
+    opRender();
+  }, 800);
+}
+
+init();
+</script>
+</body>
+</html>

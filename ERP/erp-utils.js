@@ -78,10 +78,10 @@ function finMesInclusivo(mes) {
 var PERMISOS = {
   admin_general:       ['*'],
   gestion_caja:        ['dashboard','facturas','compras','contratos','remitos','impuestos','caja'],
-  operaciones_dash:    ['dashboard','proyectos','remitos','contratos','presupuestos','informes'],
+  operaciones_dash:    ['dashboard','operacion','proyectos','remitos','contratos','presupuestos','informes'],
   gestion:             ['facturas','compras','contratos','remitos','impuestos','historial-op'],
-  operaciones:         ['proyectos','remitos','contratos','presupuestos','informes'],
-  gestion_operaciones: ['facturas','compras','contratos','remitos','impuestos','proyectos','presupuestos','informes'],
+  operaciones:         ['operacion','proyectos','remitos','contratos','presupuestos','informes'],
+  gestion_operaciones: ['facturas','compras','contratos','remitos','impuestos','operacion','proyectos','presupuestos','informes'],
   gestion_full:        ['facturas','compras','contratos','remitos','impuestos','clientes','syh','historial-op'],
   rrhh:                ['empleados','syh','clientes','recibos'],
   syh:                 ['syh'],
@@ -90,7 +90,7 @@ var PERMISOS = {
 var INICIO_POR_ROL = {
   gestion:             'facturas.html',
   gestion_operaciones: 'facturas.html',
-  operaciones:         'proyectos.html',
+  operaciones:         'operacion.html',
   rrhh:                'empleados.html',
   syh:                 'syh.html',
 };
